@@ -1,0 +1,123 @@
+import { useState, useCallback, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Upload, X, FileText, Image, Music } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+export interface UploadedFile {
+  id: string;
+  name: string;
+  size: string;
+  type: string;
+}
+
+interface Props {
+  accept: string;
+  files: UploadedFile[];
+  onAdd: (files: UploadedFile[]) => void;
+  onRemove: (id: string) => void;
+}
+
+const fileIcon = (type: string) => {
+  if (type.includes("pdf") || type.includes("text")) return FileText;
+  if (type.includes("image")) return Image;
+  return Music;
+};
+
+export function FileUploadZone({ accept, files, onAdd, onRemove }: Props) {
+  const [isDragging, setIsDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const processFiles = useCallback(
+    (fileList: FileList) => {
+      const newFiles: UploadedFile[] = Array.from(fileList).map((f) => ({
+        id: `${f.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: f.name,
+        size: f.size < 1024 * 1024
+          ? `${(f.size / 1024).toFixed(1)} KB`
+          : `${(f.size / (1024 * 1024)).toFixed(1)} MB`,
+        type: f.type || "application/octet-stream",
+      }));
+      onAdd(newFiles);
+    },
+    [onAdd]
+  );
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragging(false);
+      if (e.dataTransfer.files.length) processFiles(e.dataTransfer.files);
+    },
+    [processFiles]
+  );
+
+  return (
+    <div className="space-y-4">
+      <div
+        onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        onClick={() => inputRef.current?.click()}
+        className={`group relative flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 transition-all duration-200 ${
+          isDragging
+            ? "border-primary bg-primary/5"
+            : "border-border hover:border-primary/40 hover:bg-secondary/40"
+        }`}
+      >
+        <div className="rounded-lg bg-secondary p-3 text-muted-foreground transition-colors group-hover:text-primary">
+          <Upload className="h-6 w-6" />
+        </div>
+        <div className="text-center">
+          <p className="text-sm font-medium text-foreground">
+            Drop files here or <span className="text-primary">browse</span>
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Accepted: {accept}
+          </p>
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept}
+          multiple
+          className="hidden"
+          onChange={(e) => e.target.files && processFiles(e.target.files)}
+        />
+      </div>
+
+      <AnimatePresence>
+        {files.map((file) => {
+          const Icon = fileIcon(file.type);
+          return (
+            <motion.div
+              key={file.id}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
+                <div className="rounded-md bg-secondary p-2 text-muted-foreground">
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-foreground">{file.name}</p>
+                  <p className="text-xs text-muted-foreground">{file.size}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                  onClick={() => onRemove(file.id)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}

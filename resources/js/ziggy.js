@@ -1,0 +1,5 @@
+const Ziggy = {"url":"http:\/\/localhost:8000","port":8000,"defaults":{},"routes":{"boost.browser-logs":{"uri":"_boost\/browser-logs","methods":["POST"]},"home":{"uri":"\/","methods":["GET","HEAD"]},"tool.show":{"uri":"tool\/{toolId}","methods":["GET","HEAD"],"parameters":["toolId"]},"not-found":{"uri":"404","methods":["GET","HEAD"]},"api.download":{"uri":"api\/download","methods":["POST"]},"api.tool.process":{"uri":"api\/tools\/{toolId}\/process","methods":["POST"],"parameters":["toolId"]},"tools.status":{"uri":"api\/tools\/{jobId}\/status","methods":["GET","HEAD"],"parameters":["jobId"]},"tools.progress":{"uri":"api\/tools\/{jobId}\/progress","methods":["GET","HEAD"],"parameters":["jobId"]},"storage.local":{"uri":"storage\/{path}","methods":["GET","HEAD"],"wheres":{"path":".*"},"parameters":["path"]},"storage.local.upload":{"uri":"storage\/{path}","methods":["PUT"],"wheres":{"path":".*"},"parameters":["path"]}}};
+if (typeof window !== 'undefined' && typeof window.Ziggy !== 'undefined') {
+  Object.assign(Ziggy.routes, window.Ziggy.routes);
+}
+export { Ziggy };
