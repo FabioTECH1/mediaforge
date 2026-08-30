@@ -1,12 +1,15 @@
-import { useState, useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { Head, Link, useForm, router } from "@inertiajs/react";
+import { Head, useForm, usePage } from "@inertiajs/react";
+import { route } from "ziggy-js";
 import { Navbar } from "@/components/Navbar";
 import { HeroDownloader } from "@/components/HeroDownloader";
 import { UtilityGrid } from "@/components/UtilityGrid";
 import { ActiveJobCard } from "@/components/ActiveJobCard";
 import { SuccessCard } from "@/components/SuccessCard";
-import { detectPlatform, type Platform, type JobState } from "@/lib/mock";
+import { defaultVideoDownloadOpts, type VideoDownloadOpts } from "@/components/tool-options/VideoDownloadOptions";
+import { detectPlatform, type JobState, type Platform } from "@/lib/mock";
+import type { DownloadErrorResponse, DownloadJobResponse, DownloadStatusResponse } from "@/types";
 
 const initialJob: JobState = {
   status: "idle",
@@ -16,85 +19,194 @@ const initialJob: JobState = {
   fileSize: "",
 };
 
-export default function Index() {
-  const [job, setJob] = useState<JobState>(initialJob);
-  const cancelRef = useRef<(() => void) | null>(null);
+const terminalStatus = (status: DownloadStatusResponse["status"]) =>
+  status === "completed" || status === "failed";
 
-  const { data, setData, post, processing, errors } = useForm({
+export default function Index() {
+  const { props } = usePage();
+  const ziggyConfig = props.ziggy as any;
+  const pollingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollingRunRef = useRef(0);
+  const [job, setJob] = useState<JobState>(initialJob);
+  const [videoOpts, setVideoOpts] = useState<VideoDownloadOpts>(defaultVideoDownloadOpts);
+  const { data, setData } = useForm({
     url: "",
     platform: null as Platform | null,
   });
 
-  const handleSubmit = useCallback(() => {
-    const platform = detectPlatform(data.url);
-    if (!platform) return;
+  const stopPolling = useCallback(() => {
+    pollingRunRef.current += 1;
 
-    const fileName = `mediaforge_${platform}_${Date.now().toString(36)}.mp4`;
-    setJob({ ...initialJob, status: "processing", fileName });
-
-    // Start mock simulation (will be replaced with actual API call)
-    const logs = [
-      "Connecting to platform...",
-      "Fetching metadata...",
-      "Processing stream...",
-      "Finalizing download...",
-    ];
-
-    let i = 0;
-    const interval = setInterval(() => {
-      if (i < logs.length) {
-        const progress = Math.round(((i + 1) / logs.length) * 100);
-        const estimatedSize = `${(3.2 + i * 1.8).toFixed(1)} MB`;
-        setJob(prev => ({
-          ...prev,
-          progress,
-          logs: logs.slice(0, i + 1),
-          fileSize: estimatedSize,
-        }));
-        i++;
-      } else {
-        clearInterval(interval);
-        setJob(prev => ({ ...prev, status: "success", progress: 100 }));
-      }
-    }, 900);
-
-    cancelRef.current = () => clearInterval(interval);
-
-    // Actual API call (commented out for now)
-    // post(route('api.download'), {
-    //   data: { url: data.url, platform },
-    //   onSuccess: (page) => {
-    //     // Handle response from backend
-    //   },
-    // });
-  }, [data.url]);
-
-  const handleReset = useCallback(() => {
-    cancelRef.current?.();
-    setJob(initialJob);
-    setData("url", "");
+    if (pollingTimeoutRef.current !== null) {
+      clearTimeout(pollingTimeoutRef.current);
+      pollingTimeoutRef.current = null;
+    }
   }, []);
 
+  const startPolling = useCallback((jobId: string) => {
+    stopPolling();
+    const pollingRun = pollingRunRef.current;
+
+    const poll = async (consecutiveFailures = 0, delay = 1200): Promise<void> => {
+      try {
+        const statusUrl = route("api.download.status", { jobId }, false, ziggyConfig);
+        const response = await fetch(statusUrl, {
+          headers: { Accept: "application/json" },
+        });
+        const responseData = await response.json() as DownloadStatusResponse | DownloadErrorResponse;
+
+        if (pollingRun !== pollingRunRef.current) {
+          return;
+        }
+
+        if (!response.ok) {
+          if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+            setJob((previous) => ({
+              ...previous,
+              status: "error",
+              error: responseData.message || "This download is no longer available.",
+            }));
+            return;
+          }
+
+          throw new Error(responseData.message || "Unable to refresh download status.");
+        }
+
+        const statusData = responseData as DownloadStatusResponse;
+        setJob((previous) => ({
+          ...previous,
+          status: statusData.status === "completed"
+            ? "success"
+            : statusData.status === "failed"
+              ? "error"
+              : "processing",
+          progress: statusData.progress,
+          logs: statusData.logs.map((log) => log.message),
+          fileName: statusData.filename || previous.fileName,
+          fileSize: statusData.fileSize || previous.fileSize,
+          downloadUrl: statusData.downloadUrl || previous.downloadUrl,
+          error: statusData.status === "failed" ? statusData.message : undefined,
+        }));
+
+        if (terminalStatus(statusData.status)) {
+          pollingTimeoutRef.current = null;
+          return;
+        }
+
+        const nextDelay = Math.min(5000, Math.round(delay * 1.35));
+        pollingTimeoutRef.current = setTimeout(() => void poll(0, nextDelay), delay);
+      } catch (error) {
+        if (pollingRun !== pollingRunRef.current) {
+          return;
+        }
+
+        if (consecutiveFailures < 4) {
+          const retryDelay = Math.min(8000, 1500 * (2 ** consecutiveFailures));
+          pollingTimeoutRef.current = setTimeout(
+            () => void poll(consecutiveFailures + 1, retryDelay),
+            retryDelay,
+          );
+          return;
+        }
+
+        setJob((previous) => ({
+          ...previous,
+          status: "error",
+          error: error instanceof Error
+            ? `${error.message} Please try again.`
+            : "Unable to refresh download status. Please try again.",
+        }));
+      }
+    };
+
+    void poll();
+  }, [stopPolling, ziggyConfig]);
+
+  const handleSubmit = useCallback(async () => {
+    const platform = detectPlatform(data.url);
+
+    if (!platform) {
+      setJob({
+        ...initialJob,
+        status: "error",
+        error: "Enter a valid HTTPS video link from TikTok, YouTube, Instagram, or X.",
+      });
+      return;
+    }
+
+    stopPolling();
+    setJob({ ...initialJob, status: "processing", logs: ["Submitting download…"] });
+
+    try {
+      const storeUrl = route("api.download.store", {}, false, ziggyConfig);
+      const response = await fetch(storeUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          url: data.url.trim(),
+          quality: videoOpts.audioOnly ? "audio" : videoOpts.quality,
+        }),
+      });
+      const responseData = await response.json() as DownloadJobResponse | DownloadErrorResponse;
+
+      if (!response.ok || !("jobId" in responseData)) {
+        throw new Error(responseData.message || "Failed to start download.");
+      }
+
+      setJob((previous) => ({
+        ...previous,
+        logs: [responseData.message],
+      }));
+      startPolling(responseData.jobId);
+    } catch (error) {
+      setJob((previous) => ({
+        ...previous,
+        status: "error",
+        error: error instanceof Error ? error.message : "Failed to start download.",
+      }));
+    }
+  }, [data.url, startPolling, stopPolling, videoOpts, ziggyConfig]);
+
+  const handleReset = useCallback(() => {
+    stopPolling();
+    setJob(initialJob);
+    setData("url", "");
+  }, [setData, stopPolling]);
+
+  const handleUrlChange = useCallback((url: string) => {
+    setData("url", url);
+
+    if (job.status === "error") {
+      setJob(initialJob);
+    }
+  }, [job.status, setData]);
+
+  useEffect(() => stopPolling, [stopPolling]);
+
   const isProcessing = job.status === "processing";
-  const isSuccess = job.status === "success";
+  const hasActiveCard = isProcessing || job.status === "error";
 
   return (
     <>
       <Head title="MediaForge - Download · Convert · Extract" />
       <div className="min-h-screen">
         <Navbar />
-        <HeroDownloader 
-          onSubmit={handleSubmit} 
+        <HeroDownloader
+          onSubmit={handleSubmit}
           isProcessing={isProcessing}
           url={data.url}
-          setUrl={(url) => setData("url", url)}
+          setUrl={handleUrlChange}
+          videoOpts={videoOpts}
+          setVideoOpts={setVideoOpts}
         />
 
-        {/* Job state area */}
         <div className="container mx-auto max-w-xl pb-8">
           <AnimatePresence mode="wait">
-            {isProcessing && <ActiveJobCard key="processing" job={job} />}
-            {isSuccess && <SuccessCard key="success" job={job} onReset={handleReset} />}
+            {hasActiveCard && <ActiveJobCard key={job.status} job={job} onReset={handleReset} />}
+            {job.status === "success" && <SuccessCard key="success" job={job} onReset={handleReset} />}
           </AnimatePresence>
         </div>
 

@@ -1,20 +1,38 @@
-import { useState, useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import { motion } from "framer-motion";
-import { Head, Link, useForm } from "@inertiajs/react";
-import { ArrowLeft, FileStack, Sheet, ScanText, ImageDown, Shrink, AudioLines } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Navbar } from "@/components/Navbar";
+import { ArrowLeft, AudioLines, FileStack, ImageDown, ScanText, Sheet, Shrink } from "lucide-react";
+import { route } from "ziggy-js";
 import { FileUploadZone, type UploadedFile } from "@/components/FileUploadZone";
+import { Navbar } from "@/components/Navbar";
 import { ToolProcessingState } from "@/components/ToolProcessingState";
+import {
+  CompressorOptions,
+  defaultCompressorOpts,
+} from "@/components/tool-options/CompressorOptions";
+import {
+  ConverterOptions,
+  defaultConverterOpts,
+} from "@/components/tool-options/ConverterOptions";
+import {
+  defaultMergeSplitOpts,
+  MergeSplitOptions,
+} from "@/components/tool-options/MergeSplitOptions";
+import {
+  defaultPdfCsvOpts,
+  PdfCsvOptions,
+} from "@/components/tool-options/PdfCsvOptions";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import { toolConfigs } from "@/lib/tool-config";
 
-import { CompressorOptions, defaultCompressorOpts, type CompressorOpts } from "@/components/tool-options/CompressorOptions";
-import { ConverterOptions, defaultConverterOpts, type ConverterOpts } from "@/components/tool-options/ConverterOptions";
-import { MergeSplitOptions, defaultMergeSplitOpts, type MergeSplitOpts } from "@/components/tool-options/MergeSplitOptions";
-import { PdfCsvOptions, defaultPdfCsvOpts, type PdfCsvOpts } from "@/components/tool-options/PdfCsvOptions";
-
 const iconMap: Record<string, React.ElementType> = {
-  FileStack, Sheet, ScanText, ImageDown, Shrink, AudioLines,
+  FileStack,
+  Sheet,
+  ScanText,
+  ImageDown,
+  Shrink,
+  AudioLines,
 };
 
 const categoryColors: Record<string, string> = {
@@ -23,18 +41,52 @@ const categoryColors: Record<string, string> = {
   audio: "text-emerald-400",
 };
 
-type Phase = "upload" | "processing";
+type Phase = "upload" | "processing" | "success" | "error";
 
 interface ToolPageProps {
   toolId: string;
 }
 
+interface ToolStatusResponse {
+  status: "queued" | "processing" | "completed" | "failed";
+  progress: number;
+  logs: string[];
+  error?: string;
+  message?: string;
+  filename?: string;
+  fileSize?: string;
+  downloadUrl?: string | null;
+  previewType?: "audio" | "image" | "archive" | "file";
+}
+
+interface FlashProps {
+  flash?: {
+    jobId?: string;
+  };
+  ziggy?: unknown;
+}
+
+const isTerminalStatus = (status: ToolStatusResponse["status"]) =>
+  status === "completed" || status === "failed";
+
 export default function ToolPage({ toolId }: ToolPageProps) {
-  const config = toolId ? toolConfigs[toolId] : undefined;
-
+  const { props } = usePage<FlashProps>();
+  const ziggyConfig = props.ziggy as any;
+  const config = toolConfigs[toolId];
+  const pollingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollingRunRef = useRef(0);
   const [phase, setPhase] = useState<Phase>("upload");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [logs, setLogs] = useState<string[]>([]);
+  const [downloadUrl, setDownloadUrl] = useState<string>();
+  const [resultFileName, setResultFileName] = useState<string>();
+  const [resultFileSize, setResultFileSize] = useState<string>();
+  const [resultPreviewType, setResultPreviewType] = useState<ToolStatusResponse["previewType"]>();
+  const [errorMessage, setErrorMessage] = useState<string>();
+  const { toast } = useToast();
 
-  const { data, setData, post, processing } = useForm({
+  const { data, setData } = useForm({
     files: [] as UploadedFile[],
     compressorOpts: defaultCompressorOpts,
     converterOpts: defaultConverterOpts,
@@ -42,38 +94,202 @@ export default function ToolPage({ toolId }: ToolPageProps) {
     pdfCsvOpts: defaultPdfCsvOpts,
   });
 
+  const stopPolling = useCallback(() => {
+    pollingRunRef.current += 1;
+
+    if (pollingTimeoutRef.current !== null) {
+      clearTimeout(pollingTimeoutRef.current);
+      pollingTimeoutRef.current = null;
+    }
+  }, []);
+
+  const startPolling = useCallback((jobId: string) => {
+    stopPolling();
+    const pollingRun = pollingRunRef.current;
+
+    const poll = async (consecutiveFailures = 0, delay = 1200): Promise<void> => {
+      try {
+        const statusUrl = route("tools.status", { jobId }, false, ziggyConfig);
+        const response = await fetch(statusUrl, {
+          headers: { Accept: "application/json" },
+        });
+        const statusData = await response.json() as ToolStatusResponse;
+
+        if (pollingRun !== pollingRunRef.current) {
+          return;
+        }
+
+        if (!response.ok) {
+          if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+            setPhase("error");
+            setErrorMessage(statusData.message || "This conversion is no longer available.");
+            return;
+          }
+
+          throw new Error(statusData.message || "Unable to refresh the conversion status.");
+        }
+
+        setProgress(statusData.progress);
+        setLogs(statusData.logs);
+
+        if (statusData.filename) {
+          setResultFileName(statusData.filename);
+        }
+
+        if (statusData.fileSize) {
+          setResultFileSize(statusData.fileSize);
+        }
+
+        if (statusData.downloadUrl) {
+          setDownloadUrl(statusData.downloadUrl);
+        }
+
+        if (statusData.previewType) {
+          setResultPreviewType(statusData.previewType);
+        }
+
+        if (statusData.status === "completed") {
+          setPhase("success");
+        } else if (statusData.status === "failed") {
+          setPhase("error");
+          setErrorMessage(statusData.message || "The files could not be processed.");
+        }
+
+        if (isTerminalStatus(statusData.status)) {
+          pollingTimeoutRef.current = null;
+          return;
+        }
+
+        const nextDelay = Math.min(5000, Math.round(delay * 1.35));
+        pollingTimeoutRef.current = setTimeout(() => void poll(0, nextDelay), delay);
+      } catch (error) {
+        if (pollingRun !== pollingRunRef.current) {
+          return;
+        }
+
+        if (consecutiveFailures < 4) {
+          const retryDelay = Math.min(8000, 1500 * (2 ** consecutiveFailures));
+          pollingTimeoutRef.current = setTimeout(
+            () => void poll(consecutiveFailures + 1, retryDelay),
+            retryDelay,
+          );
+          return;
+        }
+
+        setPhase("error");
+        setErrorMessage(
+          error instanceof Error
+            ? `${error.message} Please try again.`
+            : "Unable to refresh the conversion status. Please try again.",
+        );
+      }
+    };
+
+    void poll();
+  }, [stopPolling, ziggyConfig]);
+
+  useEffect(() => stopPolling, [stopPolling]);
+
   const handleAdd = useCallback((newFiles: UploadedFile[]) => {
-    setData("files", [...data.files, ...newFiles]);
-  }, [data.files, setData]);
+    setData("files", toolId === "vid-mp3" ? newFiles.slice(0, 1) : [...data.files, ...newFiles]);
+  }, [data.files, setData, toolId]);
 
   const handleRemove = useCallback((id: string) => {
-    setData("files", data.files.filter((f) => f.id !== id));
+    setData("files", data.files.filter((file) => file.id !== id));
   }, [data.files, setData]);
 
-  const handleStart = () => {
-    if (data.files.length > 0 && isReady) {
-      setPhase("processing");
-      
-      // Simulate processing (will be replaced with actual API call)
-      setTimeout(() => {
-        // Mock completion after 3 seconds
-        // In real implementation, this would be handled by API response
-      }, 3000);
-
-      // Actual API call (commented out for now)
-      // post(route('api.tool.process', { toolId }), {
-      //   data: {
-      //     files: data.files,
-      //     options: getOptionsPayload(),
-      //   },
-      //   onSuccess: () => {
-      //     setPhase("success");
-      //   },
-      // });
+  const getOptionsPayload = useCallback(() => {
+    switch (toolId) {
+      case "img-compress":
+        return { compressor: data.compressorOpts };
+      case "img-convert":
+        return { converter: data.converterOpts };
+      case "pdf-merge":
+        return { mergeSplit: data.mergeSplitOpts };
+      case "pdf-csv":
+        return { pdfCsv: data.pdfCsvOpts };
+      default:
+        return {};
     }
-  };
+  }, [data, toolId]);
 
-  const handleReset = () => {
+  const isReady = useMemo(() => {
+    if (data.files.length === 0) {
+      return false;
+    }
+
+    switch (toolId) {
+      case "img-compress":
+        return data.compressorOpts.compressionLevel > 0;
+      case "img-convert":
+        return data.converterOpts.format !== ""
+          && (data.converterOpts.format !== "ico" || data.converterOpts.icoSizes.length > 0);
+      case "pdf-merge":
+        return data.mergeSplitOpts.mode === "merge"
+          ? data.files.length >= 2
+          : data.mergeSplitOpts.splitMethod !== ""
+            && (data.mergeSplitOpts.splitMethod === "extract-all" || data.mergeSplitOpts.pageRanges.trim() !== "");
+      case "vid-mp3":
+        return data.files.length === 1;
+      default:
+        return true;
+    }
+  }, [data, toolId]);
+
+  const handleStart = useCallback(() => {
+    if (!isReady || isSubmitting) {
+      return;
+    }
+
+    stopPolling();
+    setPhase("processing");
+    setProgress(1);
+    setLogs(["Uploading files..."]);
+    setErrorMessage(undefined);
+    setDownloadUrl(undefined);
+
+    const formData = new FormData();
+    data.files.forEach((uploadedFile, index) => {
+      formData.append(`files[${index}]`, uploadedFile.file);
+    });
+    formData.append("options", JSON.stringify(getOptionsPayload()));
+
+    router.post(route("api.tool.process", { toolId }, false, ziggyConfig), formData, {
+      forceFormData: true,
+      preserveState: true,
+      preserveScroll: true,
+      onStart: () => setIsSubmitting(true),
+      onProgress: (event) => {
+        const percentage = event.percentage ?? 0;
+        setProgress(Math.max(1, Math.min(15, Math.round(percentage * 0.15))));
+      },
+      onSuccess: (page) => {
+        const jobId = (page.props as FlashProps).flash?.jobId;
+
+        if (!jobId) {
+          setPhase("error");
+          setErrorMessage("The conversion could not be started. Please try again.");
+          return;
+        }
+
+        setLogs(["Upload complete.", "Waiting for the media processor..."]);
+        startPolling(jobId);
+      },
+      onError: (errors) => {
+        setPhase("upload");
+        const description = Object.values(errors).join(", ") || "Please try again.";
+        toast({
+          title: "Upload failed",
+          description,
+          variant: "destructive",
+        });
+      },
+      onFinish: () => setIsSubmitting(false),
+    });
+  }, [data.files, getOptionsPayload, isReady, isSubmitting, startPolling, stopPolling, toast, toolId, ziggyConfig]);
+
+  const handleReset = useCallback(() => {
+    stopPolling();
     setData({
       files: [],
       compressorOpts: defaultCompressorOpts,
@@ -82,74 +298,72 @@ export default function ToolPage({ toolId }: ToolPageProps) {
       pdfCsvOpts: defaultPdfCsvOpts,
     });
     setPhase("upload");
-  };
-
-  const getOptionsPayload = useCallback(() => {
-    switch (toolId) {
-      case "img-compress": return { compressor: data.compressorOpts };
-      case "img-convert": return { converter: data.converterOpts };
-      case "pdf-merge": return { mergeSplit: data.mergeSplitOpts };
-      case "pdf-csv": return { pdfCsv: data.pdfCsvOpts };
-      default: return {};
-    }
-  }, [toolId, data]);
-
-  // Readiness check — button only active when params are set
-  const isReady = useMemo(() => {
-    if (data.files.length === 0) return false;
-    switch (toolId) {
-      case "img-compress":
-        return data.compressorOpts.compressionLevel > 0;
-      case "img-convert":
-        return data.converterOpts.format !== "";
-      case "pdf-merge":
-        return data.mergeSplitOpts.mode === "merge"
-          ? data.files.length >= 2
-          : data.mergeSplitOpts.splitMethod !== "" && (data.mergeSplitOpts.splitMethod === "extract-all" || data.mergeSplitOpts.pageRanges.trim() !== "");
-      case "pdf-csv":
-        return true; // auto-detect toggle has a default
-      case "pdf-text":
-      case "vid-mp3":
-        return true;
-      default:
-        return true;
-    }
-  }, [toolId, data]);
+    setIsSubmitting(false);
+    setProgress(0);
+    setLogs([]);
+    setDownloadUrl(undefined);
+    setResultFileName(undefined);
+    setResultFileSize(undefined);
+    setResultPreviewType(undefined);
+    setErrorMessage(undefined);
+  }, [setData, stopPolling]);
 
   if (!config) {
     return (
       <div className="min-h-screen">
-        <Head title="Tool Not Found - MediaForge" />
+        <Head title="Tool Not Found" />
         <Navbar />
-        <div className="container mx-auto max-w-xl py-20 text-center">
+        <div className="container mx-auto max-w-xl px-4 py-20 text-center">
           <p className="text-muted-foreground">Tool not found.</p>
-          <Link href={route('home')}>
-            <Button variant="outline" className="mt-4">
+          <Button asChild variant="outline" className="mt-4">
+            <Link href={route("home", {}, false, ziggyConfig)}>
               <ArrowLeft className="h-4 w-4" /> Back to Home
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </div>
     );
   }
 
   const Icon = iconMap[config.icon];
+  const isSingleFileTool = toolId === "vid-mp3";
+  const isImageTool = toolId === "img-convert" || toolId === "img-compress";
+  const previewType = resultPreviewType || (toolId === "vid-mp3" ? "audio" : undefined);
+  const isArchive = previewType === "archive";
+  const processingLabel = toolId === "img-convert"
+    ? "Converting images…"
+    : toolId === "img-compress"
+      ? "Compressing images…"
+      : "Extracting audio…";
+  const successTitle = toolId === "img-convert"
+    ? "Conversion Complete"
+    : toolId === "img-compress"
+      ? "Compression Complete"
+      : "Audio Ready";
+  const downloadLabel = isArchive
+    ? "Download ZIP"
+    : toolId === "img-convert"
+      ? "Download Image"
+      : toolId === "img-compress"
+        ? "Download Compressed Image"
+        : "Download MP3";
 
   return (
     <div className="min-h-screen">
-      <Head title={`${config.title} - MediaForge`} />
+      <Head title={config.title} />
       <Navbar />
-      <div className="container mx-auto max-w-xl py-10">
+      <main className="container mx-auto max-w-xl px-4 py-10 sm:px-0">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
         >
-          <Link href={route('home')}>
-            <button className="mb-8 flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
-              <ArrowLeft className="h-4 w-4" />
-              Back to Home
-            </button>
+          <Link
+            href={route("home", {}, false, ziggyConfig)}
+            className="mb-8 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Home
           </Link>
 
           <div className="mb-8 flex items-center gap-4">
@@ -175,34 +389,36 @@ export default function ToolPage({ toolId }: ToolPageProps) {
               files={data.files}
               onAdd={handleAdd}
               onRemove={handleRemove}
+              multiple={!isSingleFileTool}
+              maxFiles={isSingleFileTool ? 1 : isImageTool ? 5 : undefined}
+              maxSizeMB={isImageTool ? 25 : 100}
             />
 
-            {/* Tool-specific options */}
             {toolId === "img-compress" && (
-              <CompressorOptions 
-                options={data.compressorOpts} 
-                onChange={(opts) => setData("compressorOpts", opts)} 
-                fileCount={data.files.length} 
+              <CompressorOptions
+                options={data.compressorOpts}
+                onChange={(options) => setData("compressorOpts", options)}
+                fileCount={data.files.length}
               />
             )}
             {toolId === "img-convert" && (
-              <ConverterOptions 
-                options={data.converterOpts} 
-                onChange={(opts) => setData("converterOpts", opts)} 
+              <ConverterOptions
+                options={data.converterOpts}
+                onChange={(options) => setData("converterOpts", options)}
               />
             )}
             {toolId === "pdf-merge" && (
-              <MergeSplitOptions 
-                options={data.mergeSplitOpts} 
-                onChange={(opts) => setData("mergeSplitOpts", opts)} 
-                files={data.files} 
+              <MergeSplitOptions
+                options={data.mergeSplitOpts}
+                onChange={(options) => setData("mergeSplitOpts", options)}
+                files={data.files}
               />
             )}
             {toolId === "pdf-csv" && (
-              <PdfCsvOptions 
-                options={data.pdfCsvOpts} 
-                onChange={(opts) => setData("pdfCsvOpts", opts)} 
-                fileCount={data.files.length} 
+              <PdfCsvOptions
+                options={data.pdfCsvOpts}
+                onChange={(options) => setData("pdfCsvOpts", options)}
+                fileCount={data.files.length}
               />
             )}
 
@@ -210,20 +426,30 @@ export default function ToolPage({ toolId }: ToolPageProps) {
               variant="hero"
               size="lg"
               className="w-full"
-              disabled={!isReady || processing}
+              disabled={!isReady || isSubmitting}
               onClick={handleStart}
             >
-              {processing ? "Processing..." : config.actionLabel}
+              {isSubmitting ? "Uploading..." : config.actionLabel}
             </Button>
           </motion.div>
         ) : (
           <ToolProcessingState
-            logs={config.processingLogs}
-            resultFileName={config.resultFileName}
+            phase={phase}
+            progress={progress}
+            logs={logs}
+            resultFileName={resultFileName || config.resultFileName}
+            fileSize={resultFileSize}
+            downloadUrl={downloadUrl}
+            errorMessage={errorMessage}
+            previewType={previewType}
+            processingLabel={processingLabel}
+            successTitle={successTitle}
+            downloadLabel={downloadLabel}
+            resetLabel={isImageTool ? "Process More Images" : "Convert Another"}
             onReset={handleReset}
           />
         )}
-      </div>
+      </main>
     </div>
   );
 }

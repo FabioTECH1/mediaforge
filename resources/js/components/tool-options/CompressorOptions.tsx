@@ -19,14 +19,11 @@ export const defaultCompressorOpts: CompressorOpts = {
 };
 
 export function CompressorOptions({ options, onChange, fileCount }: Props) {
-  const estimatedOriginal = fileCount * 2.4;
-  const estimatedAfter = estimatedOriginal * ((100 - options.compressionLevel) / 100 + 0.15);
-
   return (
     <div className="space-y-5 rounded-xl border border-border bg-card p-5">
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <Label className="text-sm font-medium">Compression Level</Label>
+          <Label className="text-sm font-medium">Compression Strength</Label>
           <span className="text-xs font-semibold tabular-nums text-primary">{options.compressionLevel}%</span>
         </div>
         <Slider
@@ -37,8 +34,8 @@ export function CompressorOptions({ options, onChange, fileCount }: Props) {
           onValueChange={([v]) => onChange({ ...options, compressionLevel: v })}
         />
         <div className="flex justify-between text-[11px] text-muted-foreground">
-          <span>Low (larger file)</span>
-          <span>High (smaller file)</span>
+          <span>Gentle</span>
+          <span>Maximum</span>
         </div>
       </div>
 
@@ -56,20 +53,9 @@ export function CompressorOptions({ options, onChange, fileCount }: Props) {
       </div>
 
       {fileCount > 0 && (
-        <div className="flex items-center gap-4 rounded-lg bg-secondary/60 px-4 py-3">
-          <div className="flex-1 text-center">
-            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Before</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-foreground">
-              ~{estimatedOriginal.toFixed(1)} MB
-            </p>
-          </div>
-          <div className="text-lg text-muted-foreground">→</div>
-          <div className="flex-1 text-center">
-            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">After</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-accent">
-              ~{Math.max(0.1, estimatedAfter).toFixed(1)} MB
-            </p>
-          </div>
+        <div className="rounded-lg bg-secondary/60 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          {fileCount} image{fileCount === 1 ? "" : "s"} selected. Target size is best-effort for
+          JPEG and WebP; PNG compression preserves all image data.
         </div>
       )}
     </div>

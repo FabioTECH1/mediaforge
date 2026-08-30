@@ -2,32 +2,196 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreDownloadRequest;
+use App\Jobs\DownloadVideoJob;
+use App\Utils\PlatformDetector;
+use App\Utils\StatusMessages;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 class DownloadController extends Controller
 {
-    /**
-     * Handle download request.
-     */
-    public function __invoke(Request $request): JsonResponse
+    public function store(StoreDownloadRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'url' => 'required|url',
-            'platform' => 'required|in:tiktok,youtube,twitter,instagram,generic',
-        ]);
+        $validated = $request->validated();
+        $url = $validated['url'];
+        $quality = $validated['quality'] ?? '1080p';
+        $fingerprint = hash('sha256', $url.'|'.$quality);
 
-        // Simulate download processing (stubbed)
+        try {
+            return Cache::lock("download:dispatch:{$fingerprint}", 10)->block(3, function () use ($url, $quality, $fingerprint): JsonResponse {
+                $existingResponse = $this->existingDownloadResponse($fingerprint);
+
+                if ($existingResponse !== null) {
+                    return $existingResponse;
+                }
+
+                $jobId = (string) Str::ulid();
+                $detection = PlatformDetector::detect($url);
+                $initialData = [
+                    'status' => 'queued',
+                    'progress' => 0,
+                    'message' => StatusMessages::getHumanMessage('queued'),
+                    'logs' => [[
+                        'message' => StatusMessages::getLogMessage('queued'),
+                        'timestamp' => now()->toISOString(),
+                        'level' => 'info',
+                    ]],
+                    'platform' => $detection['name'],
+                    'timestamp' => now()->toISOString(),
+                ];
+
+                Cache::put("download:{$jobId}", $initialData, now()->addHours(24));
+                Cache::put("download:{$jobId}:logs", $initialData['logs'], now()->addHours(24));
+                Cache::put("download:fingerprint:{$fingerprint}", $jobId, now()->addHours(24));
+
+                try {
+                    DownloadVideoJob::dispatch($url, $jobId, $quality, $fingerprint);
+                } catch (Throwable $exception) {
+                    Cache::forget("download:fingerprint:{$fingerprint}");
+                    Cache::put("download:{$jobId}", [
+                        ...$initialData,
+                        'status' => 'failed',
+                        'message' => 'The media queue is temporarily unavailable. Please try again shortly.',
+                        'error' => 'queue_unavailable',
+                    ], now()->addMinutes(10));
+
+                    Log::error('Unable to dispatch media download', [
+                        'jobId' => $jobId,
+                        'error' => $exception->getMessage(),
+                    ]);
+
+                    return response()->json([
+                        'status' => 'failed',
+                        'message' => 'The media queue is temporarily unavailable. Please try again shortly.',
+                        'error' => 'queue_unavailable',
+                    ], 503);
+                }
+
+                return response()->json([
+                    'jobId' => $jobId,
+                    'status' => 'queued',
+                    'message' => StatusMessages::getHumanMessage('queued'),
+                    'platform' => $detection['name'],
+                ], 202);
+            });
+        } catch (LockTimeoutException) {
+            return response()->json([
+                'status' => 'failed',
+                'message' => 'This media request is already being prepared. Please try again.',
+                'error' => 'request_busy',
+            ], 409);
+        }
+    }
+
+    public function status(string $jobId): JsonResponse
+    {
+        $data = Cache::get("download:{$jobId}");
+
+        if (! is_array($data)) {
+            return response()->json([
+                'status' => 'failed',
+                'progress' => 0,
+                'message' => 'Job not found or expired',
+                'logs' => [],
+                'error' => 'not_found',
+            ], 404);
+        }
+
         return response()->json([
-            'status' => 'processing',
-            'progress' => 25,
-            'logs' => [
-                'Connecting to '.$validated['platform'].'...',
-                'Fetching metadata...',
-                'Processing stream...',
-            ],
-            'fileName' => 'mediaforge_'.$validated['platform'].'_'.time().'.mp4',
-            'fileSize' => '3.2 MB',
+            'status' => $data['status'],
+            'progress' => $data['progress'] ?? 0,
+            'message' => $data['message'],
+            'platform' => $data['platform'] ?? 'Unknown',
+            'downloadUrl' => $this->temporaryDownloadUrl($jobId, $data),
+            'filename' => $data['filename'] ?? null,
+            'fileSize' => $data['fileSize'] ?? null,
+            'logs' => $data['logs'] ?? [],
+            'error' => $data['error'] ?? null,
+            'timestamp' => $data['timestamp'],
         ]);
+    }
+
+    public function progress(string $jobId): JsonResponse
+    {
+        return $this->status($jobId);
+    }
+
+    public function file(string $jobId): BinaryFileResponse
+    {
+        $data = Cache::get("download:{$jobId}");
+        $filename = is_array($data) ? ($data['filename'] ?? null) : null;
+
+        abort_unless(
+            is_string($filename)
+            && ($data['status'] ?? null) === 'completed'
+            && Storage::disk('local')->exists("downloads/{$filename}"),
+            404,
+        );
+
+        return response()->file(Storage::disk('local')->path("downloads/{$filename}"), [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function existingDownloadResponse(string $fingerprint): ?JsonResponse
+    {
+        $jobId = Cache::get("download:fingerprint:{$fingerprint}");
+
+        if (! is_string($jobId)) {
+            return null;
+        }
+
+        $data = Cache::get("download:{$jobId}");
+
+        if (! is_array($data)) {
+            Cache::forget("download:fingerprint:{$fingerprint}");
+
+            return null;
+        }
+
+        $status = $data['status'] ?? 'queued';
+        $isActive = in_array($status, ['queued', 'processing', 'downloading', 'processing_video', 'moving_file', 'generating_url'], true);
+        $hasCompletedFile = $status === 'completed'
+            && is_string($data['filename'] ?? null)
+            && Storage::disk('local')->exists('downloads/'.$data['filename']);
+
+        if (! $isActive && ! $hasCompletedFile) {
+            Cache::forget("download:fingerprint:{$fingerprint}");
+
+            return null;
+        }
+
+        return response()->json([
+            'jobId' => $jobId,
+            'status' => $status,
+            'message' => $data['message'] ?? StatusMessages::getHumanMessage($status),
+            'platform' => $data['platform'] ?? 'Unknown',
+            'downloadUrl' => $this->temporaryDownloadUrl($jobId, $data),
+            'filename' => $data['filename'] ?? null,
+            'fileSize' => $data['fileSize'] ?? null,
+        ], $hasCompletedFile ? 200 : 202);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function temporaryDownloadUrl(string $jobId, array $data): ?string
+    {
+        if (($data['status'] ?? null) !== 'completed' || ! is_string($data['filename'] ?? null)) {
+            return null;
+        }
+
+        if (! Storage::disk('local')->exists('downloads/'.$data['filename'])) {
+            return null;
+        }
+
+        return URL::temporarySignedRoute('api.download.file', now()->addHour(), ['jobId' => $jobId]);
     }
 }

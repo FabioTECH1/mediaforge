@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
+import { Toaster } from '@/components/ui/toaster';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { route } from 'ziggy-js';
 
@@ -25,6 +26,11 @@ createInertiaApp({
             };
         }
         
-        createRoot(el).render(<App {...props} />);
+        createRoot(el).render(
+            <>
+                <App {...props} />
+                <Toaster />
+            </>
+        );
     },
 });

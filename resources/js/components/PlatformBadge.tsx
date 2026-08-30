@@ -5,7 +5,6 @@ const config: Record<Platform, { label: string; color: string }> = {
   youtube: { label: "YouTube", color: "bg-red-500/15 text-red-400 border-red-500/20" },
   twitter: { label: "X / Twitter", color: "bg-sky-500/15 text-sky-400 border-sky-500/20" },
   instagram: { label: "Instagram", color: "bg-amber-500/15 text-amber-400 border-amber-500/20" },
-  generic: { label: "Link", color: "bg-muted text-muted-foreground border-border" },
 };
 
 export function PlatformBadge({ platform }: { platform: Platform }) {

@@ -4,15 +4,18 @@ import { Clipboard, Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { detectPlatform, type Platform } from "@/lib/mock";
 import { PlatformBadge } from "./PlatformBadge";
+import { VideoDownloadOptions, type VideoDownloadOpts } from "@/components/tool-options/VideoDownloadOptions";
 
 interface Props {
   onSubmit: () => void;
   isProcessing: boolean;
   url: string;
   setUrl: (url: string) => void;
+  videoOpts: VideoDownloadOpts;
+  setVideoOpts: (opts: VideoDownloadOpts) => void;
 }
 
-export function HeroDownloader({ onSubmit, isProcessing, url, setUrl }: Props) {
+export function HeroDownloader({ onSubmit, isProcessing, url, setUrl, videoOpts, setVideoOpts }: Props) {
   const detected = detectPlatform(url);
 
   const handlePaste = useCallback(async () => {
@@ -104,9 +107,12 @@ export function HeroDownloader({ onSubmit, isProcessing, url, setUrl }: Props) {
                   transition={{ duration: 0.2 }}
                   className="overflow-hidden"
                 >
-                  <div className="flex items-center gap-2 px-3 pt-2">
+                  <div className="flex items-center gap-2 px-3 pt-2 pb-2">
                     <PlatformBadge platform={detected} />
                     <span className="text-xs text-muted-foreground">Detected</span>
+                  </div>
+                  <div className="pb-2 text-left">
+                    <VideoDownloadOptions options={videoOpts} onChange={setVideoOpts} disabled={isProcessing} />
                   </div>
                 </motion.div>
               )}

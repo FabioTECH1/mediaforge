@@ -1,12 +1,14 @@
 import { motion } from "framer-motion";
-import { Loader2, CheckCircle2, XCircle, HardDrive } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, HardDrive, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { JobState } from "@/lib/mock";
 
 interface Props {
   job: JobState;
+  onReset: () => void;
 }
 
-export function ActiveJobCard({ job }: Props) {
+export function ActiveJobCard({ job, onReset }: Props) {
   const isSuccess = job.status === "success";
   const isError = job.status === "error";
 
@@ -17,6 +19,8 @@ export function ActiveJobCard({ job }: Props) {
       exit={{ opacity: 0, y: -10, scale: 0.97 }}
       transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
       className="rounded-xl border border-border bg-card p-6 shadow-lg shadow-black/20"
+      role={isError ? "alert" : "status"}
+      aria-live="polite"
     >
       {/* Header */}
       <div className="mb-4 flex items-center justify-between">
@@ -29,7 +33,7 @@ export function ActiveJobCard({ job }: Props) {
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           )}
           <span className="text-sm font-semibold">
-            {isSuccess ? "Download Ready" : isError ? "Error" : "Processing…"}
+            {isSuccess ? "Download Ready" : isError ? "Error" : `Processing… ${job.progress > 0 ? job.progress + '%' : ''}`}
           </span>
         </div>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -61,7 +65,23 @@ export function ActiveJobCard({ job }: Props) {
             {log}
           </motion.p>
         ))}
+        {isError && job.error && (
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="mt-2 font-semibold text-destructive"
+          >
+            Download failed: {job.error}
+          </motion.p>
+        )}
       </div>
+
+      {isError && (
+        <Button type="button" variant="outline" className="mt-5 w-full" onClick={onReset}>
+          <RotateCcw className="h-4 w-4" />
+          Try another link
+        </Button>
+      )}
     </motion.div>
   );
 }

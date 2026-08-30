@@ -1,15 +1,17 @@
 {
     "agents": [
         "opencode",
-        "gemini"
+        "codex"
     ],
+    "cloud": false,
     "guidelines": true,
-    "herd_mcp": false,
     "mcp": true,
-    "nightwatch_mcp": false,
+    "nightwatch": false,
     "sail": false,
     "skills": [
-        "pest-testing",
+        "infer-conventions",
+        "laravel-best-practices",
+        "testing-best-practices",
         "inertia-react-development",
         "tailwindcss-development"
     ]

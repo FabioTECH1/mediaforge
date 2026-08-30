@@ -66,11 +66,11 @@ export const toolConfigs: Record<string, ToolConfig> = {
   "img-convert": {
     id: "img-convert",
     title: "Image Converter",
-    description: "Convert images between WebP, PNG, and JPG formats instantly.",
+    description: "Convert images to WebP, PNG, JPG, AVIF, or a multi-size ICO file.",
     icon: "ImageDown",
     category: "image",
     actionLabel: "Convert Images",
-    acceptedFiles: ".png,.jpg,.jpeg,.webp,.bmp,.gif",
+    acceptedFiles: ".png,.jpg,.jpeg,.webp,.bmp,.gif,.avif",
     processingLogs: [
       "Reading image metadata…",
       "Decoding source format…",
@@ -83,7 +83,7 @@ export const toolConfigs: Record<string, ToolConfig> = {
   "img-compress": {
     id: "img-compress",
     title: "Image Compressor",
-    description: "Reduce image file size while preserving visual quality.",
+    description: "Compress up to five JPG, PNG, or WebP images while controlling output size.",
     icon: "Shrink",
     category: "image",
     actionLabel: "Compress Images",
@@ -100,11 +100,11 @@ export const toolConfigs: Record<string, ToolConfig> = {
   "vid-mp3": {
     id: "vid-mp3",
     title: "Video → MP3",
-    description: "Extract high-quality audio tracks from any video file.",
+    description: "Extract a high-quality 320 kbps MP3 from a supported video file.",
     icon: "AudioLines",
     category: "audio",
     actionLabel: "Extract Audio",
-    acceptedFiles: ".mp4,.mov,.avi,.mkv,.webm",
+    acceptedFiles: ".mp4,.mov,.avi,.mkv,.webm,.mpeg,.mpg",
     processingLogs: [
       "Demuxing video container…",
       "Isolating audio stream…",

@@ -46,7 +46,9 @@ class HandleInertiaRequests extends Middleware
             'home',
             'tool.show',
             'not-found',
-            'api.download',
+            'api.download.store',
+            'api.download.status',
+            'api.download.progress',
             'api.tool.process',
             'tools.status',
             'tools.progress',
@@ -63,6 +65,11 @@ class HandleInertiaRequests extends Middleware
                 'routes' => $exposedRoutes,
                 'location' => $request->url(),
             ]),
+            'flash' => [
+                'jobId' => $request->session()->get('jobId'),
+                'message' => $request->session()->get('message'),
+            ],
         ]);
+
     }
 }

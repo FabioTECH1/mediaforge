@@ -2,12 +2,14 @@ import { useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Upload, X, FileText, Image, Music } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 
 export interface UploadedFile {
   id: string;
   name: string;
   size: string;
   type: string;
+  file: File;
 }
 
 interface Props {
@@ -15,6 +17,9 @@ interface Props {
   files: UploadedFile[];
   onAdd: (files: UploadedFile[]) => void;
   onRemove: (id: string) => void;
+  multiple?: boolean;
+  maxFiles?: number;
+  maxSizeMB?: number;
 }
 
 const fileIcon = (type: string) => {
@@ -23,23 +28,84 @@ const fileIcon = (type: string) => {
   return Music;
 };
 
-export function FileUploadZone({ accept, files, onAdd, onRemove }: Props) {
+export function FileUploadZone({
+  accept,
+  files,
+  onAdd,
+  onRemove,
+  multiple = true,
+  maxFiles,
+  maxSizeMB = 100,
+}: Props) {
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
 
   const processFiles = useCallback(
     (fileList: FileList) => {
-      const newFiles: UploadedFile[] = Array.from(fileList).map((f) => ({
-        id: `${f.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: f.name,
-        size: f.size < 1024 * 1024
-          ? `${(f.size / 1024).toFixed(1)} KB`
-          : `${(f.size / (1024 * 1024)).toFixed(1)} MB`,
-        type: f.type || "application/octet-stream",
-      }));
-      onAdd(newFiles);
+      const allowedExtensions = accept.split(",").map((extension) => extension.trim().toLowerCase());
+      const candidates = Array.from(fileList);
+
+      if (!multiple && candidates.length > 1) {
+        toast({
+          title: "One file at a time",
+          description: "Only the first selected file was added.",
+        });
+      }
+
+      const validFiles: UploadedFile[] = candidates
+        .filter(f => {
+          if (accept === "*") return true;
+          const extension = "." + f.name.split(".").pop()?.toLowerCase();
+          const isAllowedType = allowedExtensions.includes(extension) || allowedExtensions.includes(f.type.toLowerCase());
+          const isUnderLimit = f.size <= maxSizeMB * 1024 * 1024;
+
+          if (!isUnderLimit) {
+            toast({
+              title: "File too large",
+              description: `File ${f.name} exceeds the ${maxSizeMB}MB limit.`,
+              variant: "destructive",
+            });
+            return false;
+          }
+
+          if (!isAllowedType) {
+            toast({
+              title: "Unsupported file",
+              description: `${f.name} is not one of the accepted formats.`,
+              variant: "destructive",
+            });
+          }
+
+          return isAllowedType;
+        })
+        .map((f) => ({
+          id: `${f.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: f.name,
+          size: f.size < 1024 * 1024
+            ? `${(f.size / 1024).toFixed(1)} KB`
+            : `${(f.size / (1024 * 1024)).toFixed(1)} MB`,
+          type: f.type || "application/octet-stream",
+          file: f,
+        }));
+
+      const availableSlots = maxFiles === undefined
+        ? validFiles.length
+        : Math.max(0, maxFiles - (multiple ? files.length : 0));
+      const newFiles = validFiles.slice(0, multiple ? availableSlots : 1);
+
+      if (newFiles.length < validFiles.length && multiple) {
+        toast({
+          title: "File limit reached",
+          description: `You can upload up to ${maxFiles} file${maxFiles === 1 ? "" : "s"} here.`,
+        });
+      }
+
+      if (newFiles.length > 0) {
+        onAdd(newFiles);
+      }
     },
-    [onAdd]
+    [accept, files.length, maxFiles, maxSizeMB, multiple, onAdd, toast]
   );
 
   const handleDrop = useCallback(
@@ -69,19 +135,24 @@ export function FileUploadZone({ accept, files, onAdd, onRemove }: Props) {
         </div>
         <div className="text-center">
           <p className="text-sm font-medium text-foreground">
-            Drop files here or <span className="text-primary">browse</span>
+            Drop {multiple ? "files" : "a file"} here or <span className="text-primary">browse</span>
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Accepted: {accept}
+            Accepted: {accept} • Max size: {maxSizeMB}MB
           </p>
         </div>
         <input
           ref={inputRef}
           type="file"
           accept={accept}
-          multiple
+          multiple={multiple}
           className="hidden"
-          onChange={(e) => e.target.files && processFiles(e.target.files)}
+          onChange={(event) => {
+            if (event.target.files) {
+              processFiles(event.target.files);
+              event.target.value = "";
+            }
+          }}
         />
       </div>
 
@@ -109,7 +180,11 @@ export function FileUploadZone({ accept, files, onAdd, onRemove }: Props) {
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                  onClick={() => onRemove(file.id)}
+                  aria-label={`Remove ${file.name}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onRemove(file.id);
+                  }}
                 >
                   <X className="h-4 w-4" />
                 </Button>

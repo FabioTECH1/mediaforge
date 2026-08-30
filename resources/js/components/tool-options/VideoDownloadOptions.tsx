@@ -21,36 +21,39 @@ export const defaultVideoDownloadOpts: VideoDownloadOpts = {
 interface Props {
   options: VideoDownloadOpts;
   onChange: (opts: VideoDownloadOpts) => void;
+  disabled?: boolean;
 }
 
 const qualities = [
   { value: "360p", label: "360p — SD" },
   { value: "720p", label: "720p — HD" },
   { value: "1080p", label: "1080p — Full HD" },
-  { value: "4k", label: "4K — Ultra HD" },
 ];
 
-export function VideoDownloadOptions({ options, onChange }: Props) {
+export function VideoDownloadOptions({ options, onChange, disabled }: Props) {
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-5">
-      <div className="space-y-2">
-        <Label className="text-sm font-medium">Quality</Label>
-        <Select
-          value={options.quality}
-          onValueChange={(v) => onChange({ ...options, quality: v })}
-        >
-          <SelectTrigger className="bg-background">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {qualities.map((q) => (
-              <SelectItem key={q.value} value={q.value}>
-                {q.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {!options.audioOnly && (
+        <div className="space-y-2 transition-all">
+          <Label className="text-sm font-medium">Quality</Label>
+          <Select
+            value={options.quality}
+            onValueChange={(v) => onChange({ ...options, quality: v })}
+            disabled={disabled}
+          >
+            <SelectTrigger className="bg-background">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {qualities.map((q) => (
+                <SelectItem key={q.value} value={q.value}>
+                  {q.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
 
       <div className="flex items-center justify-between rounded-lg bg-secondary/60 px-4 py-3">
         <Label htmlFor="audio-only" className="text-sm font-medium cursor-pointer">
@@ -60,6 +63,7 @@ export function VideoDownloadOptions({ options, onChange }: Props) {
           id="audio-only"
           checked={options.audioOnly}
           onCheckedChange={(v) => onChange({ ...options, audioOnly: v })}
+          disabled={disabled}
         />
       </div>
 

@@ -1,4 +1,4 @@
-export type Platform = "tiktok" | "youtube" | "twitter" | "instagram" | "generic";
+export type Platform = "tiktok" | "youtube" | "twitter" | "instagram";
 export type JobStatus = "idle" | "processing" | "success" | "error";
 
 export interface JobState {
@@ -8,6 +8,7 @@ export interface JobState {
   fileName: string;
   fileSize: string;
   error?: string;
+  downloadUrl?: string;
 }
 
 export interface UtilityTool {
@@ -28,78 +29,60 @@ export const tools: UtilityTool[] = [
 ];
 
 export function detectPlatform(url: string): Platform | null {
-  if (!url) return null;
-  const lower = url.toLowerCase();
-  if (lower.includes("tiktok.com")) return "tiktok";
-  if (lower.includes("youtube.com") || lower.includes("youtu.be")) return "youtube";
-  if (lower.includes("twitter.com") || lower.includes("x.com")) return "twitter";
-  if (lower.includes("instagram.com")) return "instagram";
-  if (lower.startsWith("http")) return "generic";
-  return null;
-}
+  if (!url.trim()) {
+    return null;
+  }
 
-const platformLogs: Record<Platform, string[]> = {
-  tiktok: [
-    "Connecting to TikTok API…",
-    "Fetching video metadata…",
-    "Stripping watermark…",
-    "Encoding HD stream…",
-    "Finalizing download…",
-  ],
-  youtube: [
-    "Resolving YouTube player…",
-    "Extracting stream URLs…",
-    "Selecting best quality (1080p)…",
-    "Downloading segments…",
-    "Merging audio + video…",
-  ],
-  twitter: [
-    "Authenticating with X API…",
-    "Fetching media variants…",
-    "Selecting highest bitrate…",
-    "Downloading media…",
-    "Processing complete…",
-  ],
-  instagram: [
-    "Connecting to Instagram CDN…",
-    "Resolving media endpoint…",
-    "Downloading content…",
-    "Stripping metadata…",
-    "Packaging file…",
-  ],
-  generic: [
-    "Analyzing URL…",
-    "Detecting media type…",
-    "Initiating download…",
-    "Buffering stream…",
-    "Finalizing…",
-  ],
-};
+  try {
+    const parsed = new URL(url.trim());
 
-export function simulateDownload(
-  platform: Platform,
-  onUpdate: (state: Partial<JobState>) => void,
-  onComplete: () => void
-) {
-  const logs = platformLogs[platform];
-  let i = 0;
-
-  const interval = setInterval(() => {
-    if (i < logs.length) {
-      const progress = Math.round(((i + 1) / logs.length) * 100);
-      const estimatedSize = `${(3.2 + i * 1.8).toFixed(1)} MB`;
-      onUpdate({
-        progress,
-        logs: logs.slice(0, i + 1),
-        fileSize: estimatedSize,
-      });
-      i++;
-    } else {
-      clearInterval(interval);
-      onUpdate({ status: "success", progress: 100 });
-      onComplete();
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username !== "" ||
+      parsed.password !== "" ||
+      (parsed.port !== "" && parsed.port !== "443")
+    ) {
+      return null;
     }
-  }, 900);
 
-  return () => clearInterval(interval);
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+    const path = parsed.pathname;
+    const mediaId = (value: string | null) => value !== null && /^[A-Za-z0-9_-]{6,64}$/.test(value);
+    const numericId = (value: string | null) => value !== null && /^\d+$/.test(value);
+
+    if (host === "youtu.be") {
+      return /^\/[A-Za-z0-9_-]{6,64}\/?$/.test(path) ? "youtube" : null;
+    }
+
+    if (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(host)) {
+      const isWatch = path === "/watch" && mediaId(parsed.searchParams.get("v"));
+      const isShortOrEmbed = /^\/(?:shorts|embed)\/[A-Za-z0-9_-]{6,64}\/?$/.test(path);
+      return isWatch || isShortOrEmbed ? "youtube" : null;
+    }
+
+    if (["vm.tiktok.com", "vt.tiktok.com"].includes(host)) {
+      return /^\/[A-Za-z0-9_-]+\/?$/.test(path) ? "tiktok" : null;
+    }
+
+    if (["tiktok.com", "www.tiktok.com", "m.tiktok.com"].includes(host)) {
+      const isVideo = /^\/@[A-Za-z0-9_.-]+\/video\/\d+\/?$/.test(path);
+      const isVideoQuery = /^\/@[A-Za-z0-9_.-]+\/video\/?$/.test(path) && numericId(parsed.searchParams.get("id"));
+      const isLegacy = /^\/t\/[A-Za-z0-9_-]+\/\d+\/?$/.test(path);
+      return isVideo || isVideoQuery || isLegacy ? "tiktok" : null;
+    }
+
+    if (["instagram.com", "www.instagram.com"].includes(host)) {
+      return /^\/(?:p|reel|reels|tv)\/[A-Za-z0-9_-]+\/?$/.test(path) ? "instagram" : null;
+    }
+
+    if (["twitter.com", "www.twitter.com", "mobile.twitter.com", "x.com", "www.x.com", "mobile.x.com"].includes(host)) {
+      const isStatus = /^\/[A-Za-z0-9_]+\/status\/\d+\/?$/.test(path);
+      const isStatusQuery = /^\/[A-Za-z0-9_]+\/status\/?$/.test(path) && numericId(parsed.searchParams.get("id"));
+      return isStatus || isStatusQuery ? "twitter" : null;
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
 }

@@ -1,4 +1,5 @@
-export type Platform = "tiktok" | "youtube" | "twitter" | "instagram" | "generic";
+export type Platform = "tiktok" | "youtube" | "twitter" | "instagram";
+export type DownloadStatus = "queued" | "processing" | "downloading" | "processing_video" | "moving_file" | "generating_url" | "completed" | "failed";
 export type JobStatus = "idle" | "processing" | "success" | "error";
 
 export interface JobState {
@@ -8,6 +9,50 @@ export interface JobState {
   fileName: string;
   fileSize: string;
   error?: string;
+  downloadUrl?: string;
+}
+
+export interface DownloadJobResponse {
+  jobId: string;
+  status: DownloadStatus;
+  message: string;
+  platform: string;
+}
+
+export interface DownloadStatusResponse {
+  status: DownloadStatus;
+  progress: number;
+  message: string;
+  platform: string;
+  downloadUrl?: string | null;
+  filename?: string | null;
+  fileSize?: string | null;
+  timestamp: string;
+  error?: string | null;
+  logs: Array<{
+    message: string;
+    timestamp: string;
+    level: 'info' | 'warning' | 'error';
+  }>;
+}
+
+export interface DownloadProgressResponse {
+  status: DownloadStatus;
+  progress: number;
+  message: string;
+  logs: Array<{
+    message: string;
+    timestamp: string;
+    level: 'info' | 'warning' | 'error';
+  }>;
+  timestamp: string;
+  error?: string;
+}
+
+export interface DownloadErrorResponse {
+  status: 'failed';
+  message: string;
+  error: string;
 }
 
 export interface UtilityTool {
