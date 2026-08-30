@@ -39,7 +39,7 @@ export function ProcessingOverlay({ open, progress, title, message }: Props) {
       aria-describedby="processing-description processing-guidance"
       aria-live="polite"
       onCancel={(event) => event.preventDefault()}
-      className="m-auto w-[calc(100%_-_2rem)] max-w-md overflow-hidden rounded-2xl border border-border/80 bg-card p-0 text-foreground shadow-2xl shadow-black/20 backdrop:bg-background/80 backdrop:backdrop-blur-sm"
+      className="m-auto w-[calc(100%_-_2rem)] max-w-md overflow-hidden rounded-2xl border border-border/80 bg-card p-0 text-foreground shadow-2xl shadow-black/20 backdrop:bg-background/60 backdrop:backdrop-blur-[2px]"
     >
       <div className="p-5 sm:p-6">
         <div className="flex items-start gap-3">

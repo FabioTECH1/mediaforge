@@ -87,3 +87,23 @@ export function detectPlatform(url: string): Platform | null {
     return null;
   }
 }
+
+export function getLinkValidationMessage(url: string, shouldValidate: boolean): string | null {
+  const normalizedUrl = url.trim();
+
+  if (!shouldValidate || normalizedUrl === "" || detectPlatform(normalizedUrl)) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(normalizedUrl);
+
+    if (parsed.protocol !== "https:") {
+      return "Use a secure HTTPS link.";
+    }
+  } catch {
+    return "That doesn’t look like a valid link.";
+  }
+
+  return "Paste a public TikTok, YouTube, Instagram, or X video link.";
+}

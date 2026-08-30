@@ -10,6 +10,7 @@ import { SuccessCard } from "@/components/SuccessCard";
 import { ProcessingOverlay } from "@/components/ProcessingOverlay";
 import { defaultVideoDownloadOpts, type VideoDownloadOpts } from "@/components/tool-options/VideoDownloadOptions";
 import { detectPlatform, type JobState, type Platform } from "@/lib/mock";
+import { scrollToResult } from "@/lib/resultNavigation";
 import type { DownloadErrorResponse, DownloadJobResponse, DownloadStatusResponse } from "@/types";
 
 const initialJob: JobState = {
@@ -28,6 +29,7 @@ export default function Index() {
   const ziggyConfig = props.ziggy as any;
   const pollingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollingRunRef = useRef(0);
+  const resultSectionRef = useRef<HTMLDivElement>(null);
   const [job, setJob] = useState<JobState>(initialJob);
   const [videoOpts, setVideoOpts] = useState<VideoDownloadOpts>(defaultVideoDownloadOpts);
   const { data, setData } = useForm({
@@ -187,6 +189,21 @@ export default function Index() {
 
   useEffect(() => stopPolling, [stopPolling]);
 
+  useEffect(() => {
+    if (job.status !== "success") {
+      return;
+    }
+
+    const animationFrame = window.requestAnimationFrame(() => {
+      scrollToResult(
+        resultSectionRef.current,
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      );
+    });
+
+    return () => window.cancelAnimationFrame(animationFrame);
+  }, [job.status]);
+
   const isProcessing = job.status === "processing";
   const processingMessage = job.progress >= 90
     ? "Almost done — we are preparing your file for download."
@@ -208,7 +225,7 @@ export default function Index() {
           setVideoOpts={setVideoOpts}
         />
 
-        <div className="container mx-auto max-w-xl px-4 pb-8 sm:px-6">
+        <div ref={resultSectionRef} className="container mx-auto max-w-xl scroll-m-6 px-4 pb-8 sm:px-6">
           <AnimatePresence mode="wait">
             {job.status === "error" && <ActiveJobCard key="error" job={job} onReset={handleReset} />}
             {job.status === "success" && <SuccessCard key="success" job={job} onReset={handleReset} />}
