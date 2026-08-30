@@ -29,6 +29,24 @@ test('store method validates url and returns job id', function () {
     Bus::assertDispatched(DownloadVideoJob::class);
 });
 
+test('returns a structured error when downloads are rate limited', function () {
+    Bus::fake();
+
+    foreach (range(1, 5) as $attempt) {
+        $this->postJson('/api/download', [
+            'url' => "https://www.youtube.com/watch?v=example{$attempt}",
+        ])->assertSuccessful();
+    }
+
+    $this->postJson('/api/download', [
+        'url' => 'https://www.youtube.com/watch?v=limited',
+    ])->assertTooManyRequests()->assertExactJson([
+        'status' => 'failed',
+        'message' => 'Too many download requests. Please wait a minute and try again.',
+        'error' => 'too_many_requests',
+    ]);
+});
+
 test('store method rejects invalid urls', function (string $url, string $expectedError) {
     $response = $this->postJson('/api/download', [
         'url' => $url,

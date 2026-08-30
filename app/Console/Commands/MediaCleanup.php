@@ -50,7 +50,7 @@ class MediaCleanup extends Command
                 if ($lastModified->diffInMinutes($now) >= 30) {
                     $shouldDelete = true;
                 }
-            } elseif ($size < 100 * 1024 * 1024) {
+            } elseif ($size <= 100 * 1024 * 1024) {
                 if ($lastModified->diffInHours($now) >= 24) {
                     $shouldDelete = true;
                 }

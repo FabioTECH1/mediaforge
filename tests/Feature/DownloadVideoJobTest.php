@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 beforeEach(function () {
     Storage::fake('local');
     Process::preventStrayProcesses();
+    config(['services.yt_dlp.binary' => '/bin/true']);
 });
 
 test('download command uses argument arrays for untrusted urls', function () {
@@ -31,6 +32,7 @@ test('download command uses argument arrays for untrusted urls', function () {
 
     Process::assertRan(function (PendingProcess $process) use ($url): bool {
         return is_array($process->command)
+            && $process->command[0] === '/bin/true'
             && in_array($url, $process->command, true)
             && in_array('--ignore-config', $process->command, true)
             && in_array('--progress-template', $process->command, true);

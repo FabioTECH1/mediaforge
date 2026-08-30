@@ -18,10 +18,6 @@ import {
   defaultMergeSplitOpts,
   MergeSplitOptions,
 } from "@/components/tool-options/MergeSplitOptions";
-import {
-  defaultPdfCsvOpts,
-  PdfCsvOptions,
-} from "@/components/tool-options/PdfCsvOptions";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { toolConfigs } from "@/lib/tool-config";
@@ -60,6 +56,7 @@ interface ToolStatusResponse {
 }
 
 interface FlashProps {
+  [key: string]: unknown;
   flash?: {
     jobId?: string;
   };
@@ -91,7 +88,6 @@ export default function ToolPage({ toolId }: ToolPageProps) {
     compressorOpts: defaultCompressorOpts,
     converterOpts: defaultConverterOpts,
     mergeSplitOpts: defaultMergeSplitOpts,
-    pdfCsvOpts: defaultPdfCsvOpts,
   });
 
   const stopPolling = useCallback(() => {
@@ -191,8 +187,10 @@ export default function ToolPage({ toolId }: ToolPageProps) {
   useEffect(() => stopPolling, [stopPolling]);
 
   const handleAdd = useCallback((newFiles: UploadedFile[]) => {
-    setData("files", toolId === "vid-mp3" ? newFiles.slice(0, 1) : [...data.files, ...newFiles]);
-  }, [data.files, setData, toolId]);
+    const acceptsOneFile = toolId === "vid-mp3"
+      || (toolId === "pdf-merge" && data.mergeSplitOpts.mode === "split");
+    setData("files", acceptsOneFile ? newFiles.slice(0, 1) : [...data.files, ...newFiles]);
+  }, [data.files, data.mergeSplitOpts.mode, setData, toolId]);
 
   const handleRemove = useCallback((id: string) => {
     setData("files", data.files.filter((file) => file.id !== id));
@@ -205,9 +203,16 @@ export default function ToolPage({ toolId }: ToolPageProps) {
       case "img-convert":
         return { converter: data.converterOpts };
       case "pdf-merge":
-        return { mergeSplit: data.mergeSplitOpts };
-      case "pdf-csv":
-        return { pdfCsv: data.pdfCsvOpts };
+        return {
+          mergeSplit: {
+            mode: data.mergeSplitOpts.mode,
+            splitMethod: data.mergeSplitOpts.mode === "split" ? data.mergeSplitOpts.splitMethod : null,
+            pageRanges: data.mergeSplitOpts.mode === "split"
+              && data.mergeSplitOpts.splitMethod !== "extract-all"
+              ? data.mergeSplitOpts.pageRanges.trim()
+              : null,
+          },
+        };
       default:
         return {};
     }
@@ -249,7 +254,18 @@ export default function ToolPage({ toolId }: ToolPageProps) {
     setDownloadUrl(undefined);
 
     const formData = new FormData();
-    data.files.forEach((uploadedFile, index) => {
+    const filesToUpload = toolId === "pdf-merge"
+      && data.mergeSplitOpts.mode === "merge"
+      && data.mergeSplitOpts.fileOrder.length > 0
+      ? [
+          ...data.mergeSplitOpts.fileOrder
+            .map((id) => data.files.find((file) => file.id === id))
+            .filter(Boolean) as UploadedFile[],
+          ...data.files.filter((file) => !data.mergeSplitOpts.fileOrder.includes(file.id)),
+        ]
+      : data.files;
+
+    filesToUpload.forEach((uploadedFile, index) => {
       formData.append(`files[${index}]`, uploadedFile.file);
     });
     formData.append("options", JSON.stringify(getOptionsPayload()));
@@ -260,7 +276,7 @@ export default function ToolPage({ toolId }: ToolPageProps) {
       preserveScroll: true,
       onStart: () => setIsSubmitting(true),
       onProgress: (event) => {
-        const percentage = event.percentage ?? 0;
+        const percentage = event?.percentage ?? 0;
         setProgress(Math.max(1, Math.min(15, Math.round(percentage * 0.15))));
       },
       onSuccess: (page) => {
@@ -295,7 +311,6 @@ export default function ToolPage({ toolId }: ToolPageProps) {
       compressorOpts: defaultCompressorOpts,
       converterOpts: defaultConverterOpts,
       mergeSplitOpts: defaultMergeSplitOpts,
-      pdfCsvOpts: defaultPdfCsvOpts,
     });
     setPhase("upload");
     setIsSubmitting(false);
@@ -326,7 +341,8 @@ export default function ToolPage({ toolId }: ToolPageProps) {
   }
 
   const Icon = iconMap[config.icon];
-  const isSingleFileTool = toolId === "vid-mp3";
+  const isSingleFileTool = toolId === "vid-mp3"
+    || (toolId === "pdf-merge" && data.mergeSplitOpts.mode === "split");
   const isImageTool = toolId === "img-convert" || toolId === "img-compress";
   const previewType = resultPreviewType || (toolId === "vid-mp3" ? "audio" : undefined);
   const isArchive = previewType === "archive";
@@ -334,19 +350,25 @@ export default function ToolPage({ toolId }: ToolPageProps) {
     ? "Converting images…"
     : toolId === "img-compress"
       ? "Compressing images…"
-      : "Extracting audio…";
+      : toolId === "pdf-merge"
+        ? data.mergeSplitOpts.mode === "merge" ? "Merging PDFs…" : "Splitting PDF…"
+        : "Extracting audio…";
   const successTitle = toolId === "img-convert"
     ? "Conversion Complete"
     : toolId === "img-compress"
       ? "Compression Complete"
-      : "Audio Ready";
+      : toolId === "pdf-merge"
+        ? data.mergeSplitOpts.mode === "merge" ? "PDFs Merged" : "PDF Split Complete"
+        : "Audio Ready";
   const downloadLabel = isArchive
     ? "Download ZIP"
     : toolId === "img-convert"
       ? "Download Image"
       : toolId === "img-compress"
         ? "Download Compressed Image"
-        : "Download MP3";
+        : toolId === "pdf-merge"
+          ? data.mergeSplitOpts.mode === "merge" ? "Download Merged PDF" : "Download ZIP"
+          : "Download MP3";
 
   return (
     <div className="min-h-screen">
@@ -390,7 +412,7 @@ export default function ToolPage({ toolId }: ToolPageProps) {
               onAdd={handleAdd}
               onRemove={handleRemove}
               multiple={!isSingleFileTool}
-              maxFiles={isSingleFileTool ? 1 : isImageTool ? 5 : undefined}
+              maxFiles={isSingleFileTool ? 1 : isImageTool ? 5 : toolId === "pdf-merge" ? 10 : undefined}
               maxSizeMB={isImageTool ? 25 : 100}
             />
 
@@ -410,15 +432,14 @@ export default function ToolPage({ toolId }: ToolPageProps) {
             {toolId === "pdf-merge" && (
               <MergeSplitOptions
                 options={data.mergeSplitOpts}
-                onChange={(options) => setData("mergeSplitOpts", options)}
+                onChange={(options) => {
+                  setData("mergeSplitOpts", options);
+
+                  if (options.mode === "split" && data.files.length > 1) {
+                    setData("files", data.files.slice(0, 1));
+                  }
+                }}
                 files={data.files}
-              />
-            )}
-            {toolId === "pdf-csv" && (
-              <PdfCsvOptions
-                options={data.pdfCsvOpts}
-                onChange={(options) => setData("pdfCsvOpts", options)}
-                fileCount={data.files.length}
               />
             )}
 
@@ -429,7 +450,11 @@ export default function ToolPage({ toolId }: ToolPageProps) {
               disabled={!isReady || isSubmitting}
               onClick={handleStart}
             >
-              {isSubmitting ? "Uploading..." : config.actionLabel}
+              {isSubmitting
+                ? "Uploading..."
+                : toolId === "pdf-merge"
+                  ? data.mergeSplitOpts.mode === "merge" ? "Merge PDFs" : "Split PDF"
+                  : config.actionLabel}
             </Button>
           </motion.div>
         ) : (
@@ -445,7 +470,9 @@ export default function ToolPage({ toolId }: ToolPageProps) {
             processingLabel={processingLabel}
             successTitle={successTitle}
             downloadLabel={downloadLabel}
-            resetLabel={isImageTool ? "Process More Images" : "Convert Another"}
+            resetLabel={isImageTool
+              ? "Process More Images"
+              : toolId === "pdf-merge" ? "Process More PDFs" : "Convert Another"}
             onReset={handleReset}
           />
         )}

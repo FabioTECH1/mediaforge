@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'yt_dlp' => [
+        'binary' => env('YT_DLP_BINARY'),
+    ],
+
 ];

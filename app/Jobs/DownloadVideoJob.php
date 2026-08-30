@@ -283,7 +283,14 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
 
     private function findYtDlp(): string
     {
-        foreach (['/home/fabiotech/bin/yt-dlp', '/usr/local/bin/yt-dlp', '/usr/bin/yt-dlp'] as $path) {
+        $configuredPath = config('services.yt_dlp.binary');
+        $paths = array_filter([
+            is_string($configuredPath) ? trim($configuredPath) : null,
+            '/usr/local/bin/yt-dlp',
+            '/usr/bin/yt-dlp',
+        ]);
+
+        foreach ($paths as $path) {
             if (is_executable($path)) {
                 return $path;
             }

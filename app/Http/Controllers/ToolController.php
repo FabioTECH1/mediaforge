@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProcessToolRequest;
 use App\Jobs\ProcessImagesJob;
+use App\Jobs\ProcessPdfsJob;
 use App\Jobs\VideoToMp3Job;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -55,17 +56,18 @@ class ToolController extends Controller
             } else {
                 foreach ($files as $index => $file) {
                     if (! $file instanceof UploadedFile) {
-                        throw new RuntimeException('An uploaded image is invalid.');
+                        throw new RuntimeException('An uploaded file is invalid.');
                     }
 
+                    $fallbackExtension = $toolId === 'pdf-merge' ? 'pdf' : 'png';
                     $path = $file->storeAs(
                         "tool-uploads/{$jobId}",
-                        "{$index}.".($file->extension() ?: 'png'),
+                        "{$index}.".($file->extension() ?: $fallbackExtension),
                         'local',
                     );
 
                     if ($path === false) {
-                        throw new RuntimeException('An uploaded image could not be stored.');
+                        throw new RuntimeException('An uploaded file could not be stored.');
                     }
 
                     $storedPaths[] = $path;
@@ -90,6 +92,12 @@ class ToolController extends Controller
                 }
 
                 VideoToMp3Job::dispatch($jobId, $inputPath, $file->getClientOriginalName());
+            } elseif ($toolId === 'pdf-merge') {
+                ProcessPdfsJob::dispatch(
+                    $jobId,
+                    $inputs,
+                    $request->validated('options'),
+                );
             } else {
                 ProcessImagesJob::dispatch(
                     $jobId,

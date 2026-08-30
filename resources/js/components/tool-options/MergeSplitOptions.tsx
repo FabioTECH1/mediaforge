@@ -14,7 +14,7 @@ import type { UploadedFile } from "@/components/FileUploadZone";
 
 export interface MergeSplitOpts {
   mode: "merge" | "split";
-  fileOrder: string[]; // file ids
+  fileOrder: string[];
   splitMethod: string;
   pageRanges: string;
 }
@@ -41,14 +41,22 @@ const splitMethods = [
 export function MergeSplitOptions({ options, onChange, files }: Props) {
   const [dragIdx, setDragIdx] = useState<number | null>(null);
 
-  const orderedFiles = options.fileOrder.length > 0
-    ? options.fileOrder.map((id) => files.find((f) => f.id === id)).filter(Boolean) as UploadedFile[]
-    : files;
+  const explicitlyOrderedFiles = options.fileOrder
+    .map((id) => files.find((file) => file.id === id))
+    .filter(Boolean) as UploadedFile[];
+  const orderedFileIds = new Set(explicitlyOrderedFiles.map((file) => file.id));
+  const orderedFiles = [
+    ...explicitlyOrderedFiles,
+    ...files.filter((file) => !orderedFileIds.has(file.id)),
+  ];
 
   const handleDragStart = (idx: number) => setDragIdx(idx);
 
   const handleDrop = (targetIdx: number) => {
-    if (dragIdx === null || dragIdx === targetIdx) return;
+    if (dragIdx === null || dragIdx === targetIdx) {
+      return;
+    }
+
     const ids = orderedFiles.map((f) => f.id);
     const [moved] = ids.splice(dragIdx, 1);
     ids.splice(targetIdx, 0, moved);
@@ -60,7 +68,13 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
     <div className="rounded-xl border border-border bg-card p-5">
       <Tabs
         value={options.mode}
-        onValueChange={(v) => onChange({ ...options, mode: v as "merge" | "split" })}
+        onValueChange={(value) => onChange({
+          ...options,
+          mode: value as "merge" | "split",
+          fileOrder: value === "merge" ? options.fileOrder : [],
+          splitMethod: value === "split" ? options.splitMethod : "",
+          pageRanges: value === "split" ? options.pageRanges : "",
+        })}
       >
         <TabsList className="mb-4 w-full">
           <TabsTrigger value="merge" className="flex-1">Merge</TabsTrigger>
@@ -68,6 +82,9 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
         </TabsList>
 
         <TabsContent value="merge" className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Upload up to 10 PDFs, with a 100MB combined limit.
+          </p>
           {orderedFiles.length > 1 && (
             <>
               <Label className="text-sm font-medium text-muted-foreground">
@@ -107,7 +124,7 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
             <Label className="text-sm font-medium">Split Method</Label>
             <Select
               value={options.splitMethod}
-              onValueChange={(v) => onChange({ ...options, splitMethod: v })}
+              onValueChange={(value) => onChange({ ...options, splitMethod: value, pageRanges: "" })}
             >
               <SelectTrigger className="bg-background">
                 <SelectValue placeholder="Select method…" />
@@ -129,11 +146,21 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
               </Label>
               <Input
                 placeholder={options.splitMethod === "range" ? "e.g. 1-5, 8, 10-12" : "e.g. 5"}
+                type={options.splitMethod === "every-x" ? "number" : "text"}
+                min={options.splitMethod === "every-x" ? 1 : undefined}
+                max={options.splitMethod === "every-x" ? 1000 : undefined}
+                inputMode={options.splitMethod === "every-x" ? "numeric" : "text"}
                 value={options.pageRanges}
                 onChange={(e) => onChange({ ...options, pageRanges: e.target.value })}
                 className="bg-background font-mono text-sm"
               />
             </div>
+          )}
+
+          {options.splitMethod !== "" && (
+            <p className="text-xs text-muted-foreground">
+              Split files are packaged into one ZIP download.
+            </p>
           )}
         </TabsContent>
       </Tabs>

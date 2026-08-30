@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\ProcessImagesJob;
+use App\Jobs\ProcessPdfsJob;
 use App\Jobs\VideoToMp3Job;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
@@ -39,6 +40,26 @@ test('returns validation errors when no video is uploaded', function () {
     $response->assertRedirect('/tool/vid-mp3')
         ->assertSessionHasErrors(['files' => 'Please upload one video file.']);
     Bus::assertNotDispatched(VideoToMp3Job::class);
+});
+
+test('returns an Inertia-compatible error when tool processing is rate limited', function () {
+    Storage::fake('local');
+    Bus::fake([VideoToMp3Job::class]);
+
+    foreach (range(1, 10) as $attempt) {
+        $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+            'files' => [UploadedFile::fake()->create("sample-{$attempt}.mp4", 1, 'video/mp4')],
+            'options' => '{}',
+        ])->assertRedirect('/tool/vid-mp3');
+    }
+
+    $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        'files' => [UploadedFile::fake()->create('limited.mp4', 1, 'video/mp4')],
+        'options' => '{}',
+    ])->assertRedirect('/tool/vid-mp3')
+        ->assertSessionHasErrors([
+            'files' => 'Too many processing requests. Please wait a minute and try again.',
+        ]);
 });
 
 test('rejects more than one video', function () {
@@ -332,3 +353,196 @@ test('rejects images larger than 25 MB', function () {
     ]);
     Bus::assertNotDispatched(ProcessImagesJob::class);
 });
+
+test('queues PDFs for merging in their submitted order', function () {
+    Storage::fake('local');
+    Bus::fake([ProcessPdfsJob::class]);
+
+    $response = $this->from('/tool/pdf-merge')->post('/api/tools/pdf-merge/process', [
+        'files' => [
+            UploadedFile::fake()->createWithContent('second.pdf', pdfUploadFixture('Second')),
+            UploadedFile::fake()->createWithContent('first.pdf', pdfUploadFixture('First')),
+        ],
+        'options' => json_encode([
+            'mergeSplit' => [
+                'mode' => 'merge',
+                'splitMethod' => null,
+                'pageRanges' => null,
+            ],
+        ]),
+    ]);
+
+    $response->assertRedirect('/tool/pdf-merge')->assertSessionHas('jobId');
+    $jobId = session('jobId');
+    Storage::disk('local')->assertExists("tool-uploads/{$jobId}/0.pdf");
+    Storage::disk('local')->assertExists("tool-uploads/{$jobId}/1.pdf");
+    Bus::assertDispatched(ProcessPdfsJob::class, function (ProcessPdfsJob $job) use ($jobId): bool {
+        return $job->jobId === $jobId
+            && $job->inputs === [
+                ['path' => "tool-uploads/{$jobId}/0.pdf", 'name' => 'second.pdf'],
+                ['path' => "tool-uploads/{$jobId}/1.pdf", 'name' => 'first.pdf'],
+            ]
+            && $job->options['mergeSplit']['mode'] === 'merge';
+    });
+});
+
+test('queues one PDF for splitting every specified number of pages', function () {
+    Storage::fake('local');
+    Bus::fake([ProcessPdfsJob::class]);
+
+    $response = $this->from('/tool/pdf-merge')->post('/api/tools/pdf-merge/process', [
+        'files' => [UploadedFile::fake()->createWithContent('document.pdf', pdfUploadFixture('Document'))],
+        'options' => json_encode([
+            'mergeSplit' => [
+                'mode' => 'split',
+                'splitMethod' => 'every-x',
+                'pageRanges' => '3',
+            ],
+        ]),
+    ]);
+
+    $response->assertRedirect('/tool/pdf-merge')->assertSessionHasNoErrors();
+    Bus::assertDispatched(ProcessPdfsJob::class, function (ProcessPdfsJob $job): bool {
+        return count($job->inputs) === 1
+            && $job->options['mergeSplit'] === [
+                'mode' => 'split',
+                'splitMethod' => 'every-x',
+                'pageRanges' => '3',
+            ];
+    });
+});
+
+test('requires at least two PDFs for merging', function () {
+    Bus::fake([ProcessPdfsJob::class]);
+
+    $response = $this->from('/tool/pdf-merge')->post('/api/tools/pdf-merge/process', [
+        'files' => [UploadedFile::fake()->createWithContent('document.pdf', pdfUploadFixture('Document'))],
+        'options' => json_encode([
+            'mergeSplit' => [
+                'mode' => 'merge',
+                'splitMethod' => null,
+                'pageRanges' => null,
+            ],
+        ]),
+    ]);
+
+    $response->assertRedirect('/tool/pdf-merge')->assertSessionHasErrors([
+        'files' => 'Upload at least two PDFs to merge.',
+    ]);
+    Bus::assertNotDispatched(ProcessPdfsJob::class);
+});
+
+test('requires exactly one PDF for splitting', function () {
+    Bus::fake([ProcessPdfsJob::class]);
+    $files = [
+        UploadedFile::fake()->createWithContent('first.pdf', pdfUploadFixture('First')),
+        UploadedFile::fake()->createWithContent('second.pdf', pdfUploadFixture('Second')),
+    ];
+
+    $response = $this->from('/tool/pdf-merge')->post('/api/tools/pdf-merge/process', [
+        'files' => $files,
+        'options' => json_encode([
+            'mergeSplit' => [
+                'mode' => 'split',
+                'splitMethod' => 'extract-all',
+                'pageRanges' => null,
+            ],
+        ]),
+    ]);
+
+    $response->assertRedirect('/tool/pdf-merge')->assertSessionHasErrors([
+        'files' => 'Upload exactly one PDF to split.',
+    ]);
+    Bus::assertNotDispatched(ProcessPdfsJob::class);
+});
+
+test('rejects a file whose contents are not a PDF', function () {
+    Bus::fake([ProcessPdfsJob::class]);
+
+    $response = $this->from('/tool/pdf-merge')->post('/api/tools/pdf-merge/process', [
+        'files' => [
+            UploadedFile::fake()->createWithContent('fake.pdf', '<?php echo "not a PDF";'),
+            UploadedFile::fake()->createWithContent('valid.pdf', pdfUploadFixture('Valid')),
+        ],
+        'options' => json_encode([
+            'mergeSplit' => [
+                'mode' => 'merge',
+                'splitMethod' => null,
+                'pageRanges' => null,
+            ],
+        ]),
+    ]);
+
+    $response->assertRedirect('/tool/pdf-merge')->assertSessionHasErrors([
+        'files.0' => 'Upload a valid PDF document.',
+    ]);
+    Bus::assertNotDispatched(ProcessPdfsJob::class);
+});
+
+test('rejects PDF uploads larger than 100 MB in total', function () {
+    Bus::fake([ProcessPdfsJob::class]);
+    $files = array_map(
+        fn (string $name): UploadedFile => UploadedFile::fake()
+            ->createWithContent("{$name}.pdf", pdfUploadFixture($name))
+            ->size(60 * 1024),
+        ['first', 'second'],
+    );
+
+    $response = $this->from('/tool/pdf-merge')->post('/api/tools/pdf-merge/process', [
+        'files' => $files,
+        'options' => json_encode([
+            'mergeSplit' => [
+                'mode' => 'merge',
+                'splitMethod' => null,
+                'pageRanges' => null,
+            ],
+        ]),
+    ]);
+
+    $response->assertRedirect('/tool/pdf-merge')->assertSessionHasErrors([
+        'files' => 'The combined PDF upload must not exceed 100 MB.',
+    ]);
+    Bus::assertNotDispatched(ProcessPdfsJob::class);
+});
+
+test('returns 404 for processing tools that are coming soon', function (string $toolId) {
+    Storage::fake('local');
+    Bus::fake([ProcessPdfsJob::class]);
+
+    $response = $this->post("/api/tools/{$toolId}/process", [
+        'files' => [UploadedFile::fake()->createWithContent('document.pdf', pdfUploadFixture('Document'))],
+    ]);
+
+    $response->assertNotFound();
+    expect(Storage::disk('local')->allFiles())->toBeEmpty();
+    Bus::assertNotDispatched(ProcessPdfsJob::class);
+})->with(['pdf-csv', 'pdf-text']);
+
+function pdfUploadFixture(string $text): string
+{
+    $stream = 'BT /F1 12 Tf 72 720 Td ('.str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $text).') Tj ET';
+    $objects = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+        '<< /Length '.strlen($stream)." >>\nstream\n{$stream}\nendstream",
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ];
+    $pdf = "%PDF-1.4\n";
+    $offsets = [0];
+
+    foreach ($objects as $index => $object) {
+        $offsets[] = strlen($pdf);
+        $objectNumber = $index + 1;
+        $pdf .= "{$objectNumber} 0 obj\n{$object}\nendobj\n";
+    }
+
+    $xrefOffset = strlen($pdf);
+    $pdf .= "xref\n0 6\n0000000000 65535 f \n";
+
+    foreach (array_slice($offsets, 1) as $offset) {
+        $pdf .= sprintf('%010d 00000 n ', $offset)."\n";
+    }
+
+    return $pdf."trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF\n";
+}

@@ -10,7 +10,8 @@ Route::get('/', function () {
 
 Route::get('/tool/{toolId}', function ($toolId) {
     return inertia('ToolPage', ['toolId' => $toolId]);
-})->name('tool.show');
+})->whereIn('toolId', ['pdf-merge', 'img-convert', 'img-compress', 'vid-mp3'])
+    ->name('tool.show');
 
 Route::get('/404', function () {
     return inertia('NotFound');
@@ -18,7 +19,7 @@ Route::get('/404', function () {
 
 Route::prefix('api')->group(function () {
     Route::post('/tools/{toolId}/process', [ToolController::class, '__invoke'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:tool-processing')
         ->name('api.tool.process');
     Route::get('/tools/{jobId}/status', [ToolController::class, 'status'])
         ->middleware('throttle:90,1')

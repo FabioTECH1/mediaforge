@@ -152,7 +152,7 @@ export function ToolProcessingState({
           </div>
           <h3 className="text-lg font-bold">Processing Failed</h3>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            {errorMessage || "The audio could not be extracted. Please try again."}
+            {errorMessage || "The files could not be processed. Please try again."}
           </p>
           <Button variant="outline" size="lg" className="mt-5 w-full" onClick={onReset}>
             <RotateCcw className="h-4 w-4" />

@@ -23,12 +23,13 @@ class ProcessToolRequest extends FormRequest
     public function rules(): array
     {
         $toolId = $this->route('toolId');
-        abort_unless(in_array($toolId, ['vid-mp3', 'img-convert', 'img-compress'], true), 404);
+        abort_unless(in_array($toolId, ['vid-mp3', 'img-convert', 'img-compress', 'pdf-merge'], true), 404);
 
         return match ($toolId) {
             'vid-mp3' => $this->videoRules(),
             'img-convert' => $this->converterRules(),
             'img-compress' => $this->compressorRules(),
+            'pdf-merge' => $this->pdfRules(),
         };
     }
 
@@ -37,6 +38,29 @@ class ProcessToolRequest extends FormRequest
      */
     public function messages(): array
     {
+        if ($this->route('toolId') === 'pdf-merge') {
+            return [
+                'files.required' => 'Please upload at least one PDF.',
+                'files.array' => 'Please upload at least one PDF.',
+                'files.min' => 'Upload at least two PDFs to merge.',
+                'files.max' => 'Upload no more than ten PDFs at a time.',
+                'files.size' => 'Upload exactly one PDF to split.',
+                'files.total_size' => 'The combined PDF upload must not exceed 100 MB.',
+                'files.*.file' => 'Upload a valid PDF document.',
+                'files.*.mimes' => 'Upload a valid PDF document.',
+                'files.*.max' => 'Each PDF must not exceed 100 MB.',
+                'options.array' => 'The PDF processing options are invalid.',
+                'options.mergeSplit.mode.required' => 'Choose whether to merge or split PDFs.',
+                'options.mergeSplit.mode.in' => 'Choose either merge or split.',
+                'options.mergeSplit.splitMethod.required' => 'Choose how the PDF should be split.',
+                'options.mergeSplit.splitMethod.in' => 'Choose split by range, every X pages, or extract all pages.',
+                'options.mergeSplit.pageRanges.required' => 'Enter the page range or number of pages per split.',
+                'options.mergeSplit.pageRanges.regex' => 'Enter page ranges like 1-5, 8, 10-12.',
+                'options.mergeSplit.pageRanges.integer' => 'Pages per split must be a whole number.',
+                'options.mergeSplit.pageRanges.between' => 'Pages per split must be between 1 and 1,000.',
+            ];
+        }
+
         if ($this->route('toolId') !== 'vid-mp3') {
             $supportedImageMessage = $this->route('toolId') === 'img-compress'
                 ? 'Upload a supported JPG, PNG, or WebP image.'
@@ -82,7 +106,32 @@ class ProcessToolRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($this->route('toolId') === 'vid-mp3' || $validator->errors()->has('files')) {
+                if ($this->route('toolId') === 'pdf-merge') {
+                    $totalSize = 0;
+
+                    foreach ((array) $this->file('files', []) as $index => $file) {
+                        $totalSize += $file->getSize() ?: 0;
+
+                        if ($validator->errors()->has("files.{$index}")) {
+                            continue;
+                        }
+
+                        $signature = file_get_contents($file->getPathname(), false, null, 0, 5);
+
+                        if ($signature !== '%PDF-') {
+                            $validator->errors()->add("files.{$index}", 'Upload a valid PDF document.');
+                        }
+                    }
+
+                    if ($totalSize > 100 * 1024 * 1024) {
+                        $validator->errors()->add('files', 'The combined PDF upload must not exceed 100 MB.');
+                    }
+
+                    return;
+                }
+
+                if (! in_array($this->route('toolId'), ['img-convert', 'img-compress'], true)
+                    || $validator->errors()->has('files')) {
                     return;
                 }
 
@@ -165,6 +214,46 @@ class ProcessToolRequest extends FormRequest
             'options.compressor.compressionLevel' => ['required', 'integer', 'between:1,100'],
             'options.compressor.targetSizeMB' => ['nullable', 'numeric', 'min:0.05', 'max:25'],
         ]);
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    private function pdfRules(): array
+    {
+        $mode = $this->input('options.mergeSplit.mode');
+        $splitMethod = $this->input('options.mergeSplit.splitMethod');
+
+        return [
+            'files' => [
+                'required',
+                'array',
+                Rule::when($mode === 'merge', ['min:2', 'max:10'], ['size:1']),
+            ],
+            'files.*' => [
+                'required',
+                File::types(['pdf'])->max('100mb'),
+            ],
+            'options' => ['required', 'array:mergeSplit'],
+            'options.mergeSplit' => ['required', 'array:mode,splitMethod,pageRanges'],
+            'options.mergeSplit.mode' => ['required', 'string', Rule::in(['merge', 'split'])],
+            'options.mergeSplit.splitMethod' => [
+                Rule::requiredIf($mode === 'split'),
+                'nullable',
+                'string',
+                Rule::in(['range', 'every-x', 'extract-all']),
+            ],
+            'options.mergeSplit.pageRanges' => [
+                Rule::requiredIf($mode === 'split' && in_array($splitMethod, ['range', 'every-x'], true)),
+                'nullable',
+                Rule::when($splitMethod === 'range', [
+                    'string',
+                    'max:200',
+                    'regex:/^\s*\d+(?:\s*-\s*\d+)?(?:\s*,\s*\d+(?:\s*-\s*\d+)?)*\s*$/',
+                ]),
+                Rule::when($splitMethod === 'every-x', ['integer', 'between:1,1000']),
+            ],
+        ];
     }
 
     /**

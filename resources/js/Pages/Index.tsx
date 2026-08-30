@@ -191,7 +191,7 @@ export default function Index() {
 
   return (
     <>
-      <Head title="MediaForge - Download · Convert · Extract" />
+      <Head title="Download · Convert · Extract" />
       <div className="min-h-screen">
         <Navbar />
         <HeroDownloader

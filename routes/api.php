@@ -4,7 +4,7 @@ use App\Http\Controllers\DownloadController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/download', [DownloadController::class, 'store'])
-    ->middleware('throttle:5,1')
+    ->middleware('throttle:download-processing')
     ->name('api.download.store');
 
 Route::get('/download/{jobId}/status', [DownloadController::class, 'status'])
