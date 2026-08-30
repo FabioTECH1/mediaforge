@@ -75,6 +75,38 @@ test('audio downloads are explicitly transcoded to mp3', function () {
         ->filename->toEndWith('.mp3');
 });
 
+test('completed downloads expose a readable name while retaining the unique storage filename', function () {
+    $jobId = '01KTESTFRIENDLYNAME000000';
+    $storageFilename = substr($jobId, 0, 26).'_Flower_Pads_Official_Lyric_Video__MEDIAFORGE_ID__OlgAZ6LS-30.webm';
+    $tempPath = storage_path("app/temp/{$storageFilename}");
+
+    if (! is_dir(dirname($tempPath))) {
+        mkdir(dirname($tempPath), 0755, true);
+    }
+
+    file_put_contents($tempPath, 'fake video contents');
+
+    Process::fake([
+        '*' => Process::result(output: "__MEDIAFORGE_FILE__{$tempPath}\n"),
+    ]);
+
+    (new DownloadVideoJob('https://youtu.be/OlgAZ6LS-30', $jobId, '720p'))->handle();
+
+    expect(Cache::get("download:{$jobId}"))
+        ->status->toBe('completed')
+        ->filename->toBe($storageFilename)
+        ->downloadName->toBe('Flower Pads Official Lyric Video.webm');
+
+    Storage::disk('local')->assertExists("downloads/{$storageFilename}");
+
+    Process::assertRan(function (PendingProcess $process): bool {
+        return is_array($process->command)
+            && collect($process->command)->contains(
+                fn (string $argument): bool => str_contains($argument, '__MEDIAFORGE_ID__'),
+            );
+    });
+});
+
 test('unavailable media fails immediately with an accurate message', function () {
     $jobId = '01KTESTMEDIAUNAVAILABLE000';
 

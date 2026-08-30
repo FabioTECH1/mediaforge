@@ -208,6 +208,7 @@ test('completed job status includes download url', function () {
     Storage::fake('local');
     $jobId = Str::uuid()->toString();
     $filename = $jobId.'.mp4';
+    $downloadName = 'Flower Pads Official Lyric Video.mp4';
     Storage::disk('local')->put('downloads/'.$filename, 'video contents');
 
     $jobData = [
@@ -216,6 +217,7 @@ test('completed job status includes download url', function () {
         'message' => 'Download completed successfully!',
         'platform' => 'YouTube',
         'filename' => $filename,
+        'downloadName' => $downloadName,
         'fileSize' => '15.2 MB',
         'timestamp' => now()->toISOString(),
     ];
@@ -231,6 +233,7 @@ test('completed job status includes download url', function () {
         'platform',
         'downloadUrl',
         'filename',
+        'downloadName',
         'fileSize',
         'timestamp',
     ]);
@@ -239,9 +242,32 @@ test('completed job status includes download url', function () {
     expect($data['status'])->toBe('completed');
     expect($data['downloadUrl'])->toContain('/api/download/'.$jobId.'/file');
     expect($data['filename'])->toBe($filename);
+    expect($data['downloadName'])->toBe($downloadName);
     expect($data['fileSize'])->toBe('15.2 MB');
 
     $this->get($data['downloadUrl'])->assertSuccessful();
+});
+
+test('completed legacy jobs expose a readable download name', function () {
+    Storage::fake('local');
+    $jobId = '01M19M17N2FMNDQO1MACNV5G9D';
+    $filename = substr($jobId, 0, 26).'_Flower_Pads_Official_Lyric_Video_OlgAZ6LS-30.webm';
+    Storage::disk('local')->put('downloads/'.$filename, 'video contents');
+
+    Cache::put("download:{$jobId}", [
+        'status' => 'completed',
+        'progress' => 100,
+        'message' => 'Download completed successfully!',
+        'platform' => 'YouTube',
+        'filename' => $filename,
+        'fileSize' => '16.56 MB',
+        'timestamp' => now()->toISOString(),
+    ], now()->addHours(24));
+
+    $this->getJson("/api/download/{$jobId}/status")
+        ->assertSuccessful()
+        ->assertJsonPath('filename', $filename)
+        ->assertJsonPath('downloadName', 'Flower Pads Official Lyric Video.webm');
 });
 
 test('failed job status includes error information', function () {

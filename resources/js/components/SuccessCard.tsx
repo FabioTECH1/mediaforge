@@ -63,11 +63,21 @@ export function SuccessCard({ job, onReset }: Props) {
         </div>
       )}
 
-      <div className="mb-5">
-        <h3 className="text-lg font-bold">Ready to download</h3>
-        <p className="mt-1 break-words text-sm text-muted-foreground">
-          {job.fileName} · {job.fileSize}
-        </p>
+      <div className="mb-5 flex min-w-0 items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-lg font-bold">Ready to download</h3>
+          <p
+            className="mt-1 truncate text-sm text-muted-foreground"
+            title={job.fileName}
+          >
+            {job.fileName || "Your media is ready"}
+          </p>
+        </div>
+        {job.fileSize && (
+          <span className="mt-1 shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground">
+            {job.fileSize}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row">

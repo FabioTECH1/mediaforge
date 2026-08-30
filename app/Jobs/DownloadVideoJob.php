@@ -26,6 +26,8 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
 
     private const FILE_MARKER = '__MEDIAFORGE_FILE__';
 
+    private const ID_MARKER = '__MEDIAFORGE_ID__';
+
     private const PROGRESS_MARKER = '__MEDIAFORGE_PROGRESS__';
 
     public int $timeout = 600;
@@ -120,6 +122,7 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
 
             $this->updateStatus('completed', 100, [
                 'filename' => $filename,
+                'downloadName' => $this->downloadName($filename),
                 'fileSize' => $this->formatFileSize($fileSize),
             ]);
         } finally {
@@ -141,7 +144,7 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
     /** @return array<int, string> */
     private function command(string $tempDirectory): array
     {
-        $outputTemplate = $tempDirectory.'/'.substr($this->jobId, 0, 26).'_%(title).80B_%(id)s.%(ext)s';
+        $outputTemplate = $tempDirectory.'/'.substr($this->jobId, 0, 26).'_%(title).80B'.self::ID_MARKER.'%(id)s.%(ext)s';
         $command = [
             $this->findYtDlp(),
             '--ignore-config',
@@ -232,7 +235,7 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
         $data['logs'] = $this->getLogs($status, $context);
         $data['timestamp'] = now()->toISOString();
 
-        foreach (['platform', 'filename', 'fileSize'] as $key) {
+        foreach (['platform', 'filename', 'downloadName', 'fileSize'] as $key) {
             if (array_key_exists($key, $context)) {
                 $data[$key] = $context[$key];
             }
@@ -356,6 +359,30 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
         $power = min((int) floor(log(max($bytes, 1), 1024)), count($units) - 1);
 
         return round($bytes / (1024 ** $power), 2).' '.$units[$power];
+    }
+
+    private function downloadName(string $filename): string
+    {
+        $extension = Str::lower(pathinfo($filename, PATHINFO_EXTENSION));
+        $stem = pathinfo($filename, PATHINFO_FILENAME);
+        $jobPrefix = substr($this->jobId, 0, 26).'_';
+
+        if (str_starts_with($stem, $jobPrefix)) {
+            $stem = substr($stem, strlen($jobPrefix));
+        }
+
+        $title = Str::of(Str::before($stem, self::ID_MARKER))
+            ->replace('_', ' ')
+            ->squish()
+            ->trim(' .-_')
+            ->limit(120, '')
+            ->toString();
+
+        if ($title === '') {
+            $title = 'media-download';
+        }
+
+        return $extension === '' ? $title : "{$title}.{$extension}";
     }
 
     public function failed(Throwable $exception): void

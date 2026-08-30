@@ -83,7 +83,7 @@ export default function Index() {
               : "processing",
           progress: statusData.progress,
           logs: statusData.logs.map((log) => log.message),
-          fileName: statusData.filename || previous.fileName,
+          fileName: statusData.downloadName || statusData.filename || previous.fileName,
           fileSize: statusData.fileSize || previous.fileSize,
           downloadUrl: statusData.downloadUrl || previous.downloadUrl,
           error: statusData.status === "failed" ? statusData.message : undefined,

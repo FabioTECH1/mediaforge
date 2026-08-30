@@ -112,6 +112,7 @@ class DownloadController extends Controller
             'platform' => $data['platform'] ?? 'Unknown',
             'downloadUrl' => $this->temporaryDownloadUrl($jobId, $data),
             'filename' => $data['filename'] ?? null,
+            'downloadName' => $this->downloadName($jobId, $data),
             'fileSize' => $data['fileSize'] ?? null,
             'logs' => $data['logs'] ?? [],
             'error' => $data['error'] ?? null,
@@ -177,6 +178,7 @@ class DownloadController extends Controller
             'platform' => $data['platform'] ?? 'Unknown',
             'downloadUrl' => $this->temporaryDownloadUrl($jobId, $data),
             'filename' => $data['filename'] ?? null,
+            'downloadName' => $this->downloadName($jobId, $data),
             'fileSize' => $data['fileSize'] ?? null,
         ], $hasCompletedFile ? 200 : 202);
     }
@@ -193,5 +195,40 @@ class DownloadController extends Controller
         }
 
         return URL::temporarySignedRoute('api.download.file', now()->addHour(), ['jobId' => $jobId]);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function downloadName(string $jobId, array $data): ?string
+    {
+        if (is_string($data['downloadName'] ?? null) && trim($data['downloadName']) !== '') {
+            return $data['downloadName'];
+        }
+
+        if (! is_string($data['filename'] ?? null) || trim($data['filename']) === '') {
+            return null;
+        }
+
+        $filename = $data['filename'];
+        $extension = Str::lower(pathinfo($filename, PATHINFO_EXTENSION));
+        $stem = pathinfo($filename, PATHINFO_FILENAME);
+        $jobPrefix = substr($jobId, 0, 26).'_';
+
+        if (str_starts_with($stem, $jobPrefix)) {
+            $stem = substr($stem, strlen($jobPrefix));
+            $stem = Str::beforeLast($stem, '_');
+        }
+
+        $title = Str::of($stem)
+            ->replace('_', ' ')
+            ->squish()
+            ->trim(' .-_')
+            ->limit(120, '')
+            ->toString();
+
+        if ($title === '') {
+            $title = 'media-download';
+        }
+
+        return $extension === '' ? $title : "{$title}.{$extension}";
     }
 }

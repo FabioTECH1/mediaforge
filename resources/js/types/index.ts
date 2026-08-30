@@ -26,6 +26,7 @@ export interface DownloadStatusResponse {
   platform: string;
   downloadUrl?: string | null;
   filename?: string | null;
+  downloadName?: string | null;
   fileSize?: string | null;
   timestamp: string;
   error?: string | null;
