@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -67,16 +68,16 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
             );
 
             if ($result->failed()) {
+                $errorCode = $this->classifyDownloadError($result->errorOutput());
+
                 Log::warning('yt-dlp media download failed', [
                     'jobId' => $this->jobId,
                     'exitCode' => $result->exitCode(),
+                    'errorCode' => $errorCode,
+                    'diagnostic' => $this->sanitizedDiagnostic($result->errorOutput()),
                 ]);
 
-                $errorCode = str_contains(strtolower($result->errorOutput()), 'larger than max-filesize')
-                    ? 'file_too_large'
-                    : 'platform_error';
-
-                if ($errorCode === 'file_too_large') {
+                if (in_array($errorCode, ['file_too_large', 'media_unavailable'], true)) {
                     $this->handleFailure($errorCode);
 
                     return;
@@ -306,6 +307,49 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
         throw new RuntimeException('yt_dlp_missing');
     }
 
+    private function classifyDownloadError(string $errorOutput): string
+    {
+        $normalizedError = strtolower($errorOutput);
+
+        if (str_contains($normalizedError, 'larger than max-filesize')) {
+            return 'file_too_large';
+        }
+
+        foreach ([
+            'this video is unavailable',
+            'video unavailable',
+            'private video',
+            'has been removed',
+            'not available in your country',
+        ] as $unavailableMessage) {
+            if (str_contains($normalizedError, $unavailableMessage)) {
+                return 'media_unavailable';
+            }
+        }
+
+        foreach ([
+            'name or service not known',
+            'temporary failure in name resolution',
+            'network is unreachable',
+            'connection refused',
+            'connection reset',
+            'timed out',
+        ] as $networkMessage) {
+            if (str_contains($normalizedError, $networkMessage)) {
+                return 'network_error';
+            }
+        }
+
+        return 'platform_error';
+    }
+
+    private function sanitizedDiagnostic(string $errorOutput): string
+    {
+        $diagnostic = preg_replace('/https?:\/\/\S+/i', '[url]', trim($errorOutput)) ?? '';
+
+        return Str::limit($diagnostic, 500);
+    }
+
     private function formatFileSize(int $bytes): string
     {
         $units = ['B', 'KB', 'MB', 'GB'];
@@ -318,7 +362,9 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
     {
         $errorCode = in_array($exception->getMessage(), [
             'file_too_large',
+            'media_unavailable',
             'platform_error',
+            'network_error',
             'output_missing',
             'unsafe_output_path',
             'storage_error',

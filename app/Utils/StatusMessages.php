@@ -15,6 +15,7 @@ class StatusMessages
         'failed' => 'Download failed. Please try again.',
         'invalid_url' => 'The provided URL is not supported.',
         'file_too_large' => 'Video exceeds 100MB limit.',
+        'media_unavailable' => 'The video is unavailable.',
         'platform_error' => 'Error accessing {platform}.',
         'network_error' => 'Network error occurred.',
         'timeout' => 'Download timed out.',
@@ -37,6 +38,7 @@ class StatusMessages
         'failed' => 'Download failed: {error}',
         'invalid_url' => 'URL validation failed',
         'file_too_large' => 'File size exceeds 100MB limit',
+        'media_unavailable' => 'The video is unavailable, private, deleted, or restricted',
         'platform_error' => 'Platform API error: {error}',
         'network_error' => 'Network connectivity issue',
         'timeout' => 'Operation timed out',
@@ -92,6 +94,7 @@ class StatusMessages
         $errors = [
             'invalid_url' => 'Please provide a valid URL from TikTok, YouTube, X (Twitter), or Instagram.',
             'file_too_large' => 'The video exceeds the 100MB size limit. Please try a shorter video.',
+            'media_unavailable' => 'This video is unavailable, private, deleted, or restricted. Please try another public link.',
             'platform_error' => 'Unable to access the video. It may be private, deleted, or restricted.',
             'network_error' => 'Network connection failed. Please check your internet and try again.',
             'timeout' => 'The download took too long. Please try again.',

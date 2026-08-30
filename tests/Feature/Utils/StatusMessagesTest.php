@@ -45,6 +45,10 @@ test('getErrorMessage returns user-friendly error messages', function (string $e
         'file_too_large',
         'The video exceeds the 100MB size limit. Please try a shorter video.',
     ],
+    'media_unavailable error' => [
+        'media_unavailable',
+        'This video is unavailable, private, deleted, or restricted. Please try another public link.',
+    ],
     'platform_error error' => [
         'platform_error',
         'Unable to access the video. It may be private, deleted, or restricted.',

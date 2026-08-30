@@ -75,6 +75,28 @@ test('audio downloads are explicitly transcoded to mp3', function () {
         ->filename->toEndWith('.mp3');
 });
 
+test('unavailable media fails immediately with an accurate message', function () {
+    $jobId = '01KTESTMEDIAUNAVAILABLE000';
+
+    Process::fake([
+        '*' => Process::result(
+            errorOutput: 'ERROR: [youtube] example: This video is unavailable',
+            exitCode: 1,
+        ),
+    ]);
+
+    (new DownloadVideoJob('https://www.youtube.com/watch?v=example', $jobId, '720p'))->handle();
+
+    expect(Cache::get("download:{$jobId}"))
+        ->status->toBe('failed')
+        ->error->toBe('media_unavailable')
+        ->message->toBe('This video is unavailable, private, deleted, or restricted. Please try another public link.');
+
+    Process::assertRanTimes(function (PendingProcess $process): bool {
+        return is_array($process->command) && $process->command[0] === '/bin/true';
+    }, times: 1);
+});
+
 test('download jobs are unique by request fingerprint', function () {
     $job = new DownloadVideoJob(
         'https://www.youtube.com/watch?v=abcdefg',
