@@ -21,12 +21,12 @@ export interface UtilityTool {
 }
 
 export const tools: UtilityTool[] = [
+  { id: "vid-mp3", title: "Video → MP3", description: "Extract audio from any video", icon: "AudioLines", category: "audio" },
+  { id: "img-convert", title: "Image Converter", description: "WebP, PNG, JPG — any direction", icon: "ImageDown", category: "image" },
+  { id: "img-compress", title: "Image Compressor", description: "Reduce file size, keep quality", icon: "Shrink", category: "image" },
   { id: "pdf-merge", title: "Merge / Split PDF", description: "Combine or separate PDF pages", icon: "FileStack", category: "pdf" },
   { id: "pdf-csv", title: "PDF → CSV", description: "Extract tables to spreadsheet", icon: "Sheet", category: "pdf", availability: "coming-soon" },
   { id: "pdf-text", title: "PDF → Text (OCR)", description: "Extract text from scanned docs", icon: "ScanText", category: "pdf", availability: "coming-soon" },
-  { id: "img-convert", title: "Image Converter", description: "WebP, PNG, JPG — any direction", icon: "ImageDown", category: "image" },
-  { id: "img-compress", title: "Image Compressor", description: "Reduce file size, keep quality", icon: "Shrink", category: "image" },
-  { id: "vid-mp3", title: "Video → MP3", description: "Extract audio from any video", icon: "AudioLines", category: "audio" },
 ];
 
 export function detectPlatform(url: string): Platform | null {

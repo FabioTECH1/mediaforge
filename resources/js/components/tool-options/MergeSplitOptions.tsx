@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -64,8 +65,19 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
     setDragIdx(null);
   };
 
+  const moveFile = (fromIndex: number, toIndex: number) => {
+    if (toIndex < 0 || toIndex >= orderedFiles.length) {
+      return;
+    }
+
+    const ids = orderedFiles.map((file) => file.id);
+    const [moved] = ids.splice(fromIndex, 1);
+    ids.splice(toIndex, 0, moved);
+    onChange({ ...options, fileOrder: ids });
+  };
+
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
+    <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
       <Tabs
         value={options.mode}
         onValueChange={(value) => onChange({
@@ -88,7 +100,7 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
           {orderedFiles.length > 1 && (
             <>
               <Label className="text-sm font-medium text-muted-foreground">
-                Drag to reorder files
+                Set the merge order
               </Label>
               <div className="space-y-1.5">
                 {orderedFiles.map((file, idx) => (
@@ -98,17 +110,41 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
                     onDragStart={() => handleDragStart(idx)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={() => handleDrop(idx)}
-                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors cursor-grab active:cursor-grabbing ${
+                    className={`flex items-center gap-2 rounded-lg border px-2 py-2 text-sm transition-colors sm:cursor-grab sm:px-3 sm:active:cursor-grabbing ${
                       dragIdx === idx
                         ? "border-primary bg-primary/5"
                         : "border-border bg-background hover:border-primary/30"
                     }`}
                   >
-                    <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <GripVertical className="hidden h-4 w-4 shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
                     <span className="mr-2 text-xs font-bold tabular-nums text-muted-foreground">
                       {idx + 1}
                     </span>
-                    <span className="truncate text-foreground">{file.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-foreground">{file.name}</span>
+                    <div className="flex shrink-0 gap-1 sm:hidden">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9"
+                        disabled={idx === 0}
+                        aria-label={`Move ${file.name} up`}
+                        onClick={() => moveFile(idx, idx - 1)}
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9"
+                        disabled={idx === orderedFiles.length - 1}
+                        aria-label={`Move ${file.name} down`}
+                        onClick={() => moveFile(idx, idx + 1)}
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>

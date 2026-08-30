@@ -60,6 +60,18 @@
 }
 
 @layer base {
+    html {
+        min-width: 320px;
+        scroll-behavior: smooth;
+    }
+
+    body {
+        min-width: 320px;
+        overflow-x: hidden;
+        background: hsl(var(--background));
+        color: hsl(var(--foreground));
+    }
+
     :root {
         --background: 0 0% 100%;
         --foreground: 222.2 84% 4.9%;
@@ -118,6 +130,21 @@
         --sidebar-accent-foreground: 210 40% 98%;
         --sidebar-border: 217.2 32.6% 17.5%;
         --sidebar-ring: 224.3 76.3% 48%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
     }
 }
 

@@ -15,7 +15,7 @@ export function SuccessCard({ job, onReset }: Props) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      className="rounded-xl border border-accent/20 bg-card p-6 shadow-lg shadow-accent/5"
+      className="rounded-xl border border-accent/20 bg-card p-4 shadow-lg shadow-accent/5 sm:p-6"
     >
       {job.downloadUrl ? (
         <div className="mb-5 overflow-hidden rounded-lg border border-border bg-black">
@@ -65,7 +65,7 @@ export function SuccessCard({ job, onReset }: Props) {
 
       <div className="mb-5">
         <h3 className="text-lg font-bold">Ready to download</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 break-words text-sm text-muted-foreground">
           {job.fileName} · {job.fileSize}
         </p>
       </div>

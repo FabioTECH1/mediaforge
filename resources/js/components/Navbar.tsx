@@ -3,7 +3,7 @@ import { Link } from "@inertiajs/react";
 export function Navbar() {
   return (
     <header className="sticky top-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-lg">
-      <div className="container mx-auto flex h-14 items-center justify-between">
+      <div className="container mx-auto flex h-14 items-center justify-between px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2" aria-label="MediaForge home">
           <img
             src="/brand/mediaforge-mark.png"

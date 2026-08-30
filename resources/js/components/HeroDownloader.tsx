@@ -34,7 +34,7 @@ export function HeroDownloader({ onSubmit, isProcessing, url, setUrl, videoOpts,
   };
 
   return (
-    <section className="relative py-20 md:py-28">
+    <section className="relative overflow-hidden px-4 py-14 sm:px-6 sm:py-20 md:py-28">
       {/* Ambient glow */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div className="h-[340px] w-[340px] rounded-full bg-primary/8 blur-[100px]" />
@@ -49,19 +49,19 @@ export function HeroDownloader({ onSubmit, isProcessing, url, setUrl, videoOpts,
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             Download · Convert · Extract
           </p>
-          <h1 className="text-4xl font-extrabold leading-[1.08] md:text-5xl lg:text-6xl">
+          <h1 className="text-3xl font-extrabold leading-[1.08] sm:text-4xl md:text-5xl lg:text-6xl">
             Media tools that
             <br />
             <span className="text-primary">just work.</span>
           </h1>
-          <p className="mx-auto mt-4 max-w-md text-base text-muted-foreground md:text-lg">
+          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-muted-foreground sm:text-base md:text-lg">
             Paste any link from TikTok, YouTube, X, or Instagram.
             We handle the rest.
           </p>
         </motion.div>
 
         <motion.div
-          className="mt-10"
+          className="mt-8 sm:mt-10"
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}

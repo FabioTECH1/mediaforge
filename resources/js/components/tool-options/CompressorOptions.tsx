@@ -20,7 +20,7 @@ export const defaultCompressorOpts: CompressorOpts = {
 
 export function CompressorOptions({ options, onChange, fileCount }: Props) {
   return (
-    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
+    <div className="space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5">
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <Label className="text-sm font-medium">Compression Strength</Label>

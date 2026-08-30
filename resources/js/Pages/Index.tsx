@@ -7,6 +7,7 @@ import { HeroDownloader } from "@/components/HeroDownloader";
 import { UtilityGrid } from "@/components/UtilityGrid";
 import { ActiveJobCard } from "@/components/ActiveJobCard";
 import { SuccessCard } from "@/components/SuccessCard";
+import { ProcessingOverlay } from "@/components/ProcessingOverlay";
 import { defaultVideoDownloadOpts, type VideoDownloadOpts } from "@/components/tool-options/VideoDownloadOptions";
 import { detectPlatform, type JobState, type Platform } from "@/lib/mock";
 import type { DownloadErrorResponse, DownloadJobResponse, DownloadStatusResponse } from "@/types";
@@ -187,7 +188,11 @@ export default function Index() {
   useEffect(() => stopPolling, [stopPolling]);
 
   const isProcessing = job.status === "processing";
-  const hasActiveCard = isProcessing || job.status === "error";
+  const processingMessage = job.progress >= 90
+    ? "Almost done — we are preparing your file for download."
+    : job.progress > 0
+      ? "We are fetching and preparing your media now."
+      : "We are starting your download. This usually takes only a moment.";
 
   return (
     <>
@@ -203,16 +208,23 @@ export default function Index() {
           setVideoOpts={setVideoOpts}
         />
 
-        <div className="container mx-auto max-w-xl pb-8">
+        <div className="container mx-auto max-w-xl px-4 pb-8 sm:px-6">
           <AnimatePresence mode="wait">
-            {hasActiveCard && <ActiveJobCard key={job.status} job={job} onReset={handleReset} />}
+            {job.status === "error" && <ActiveJobCard key="error" job={job} onReset={handleReset} />}
             {job.status === "success" && <SuccessCard key="success" job={job} onReset={handleReset} />}
           </AnimatePresence>
         </div>
 
+        <ProcessingOverlay
+          open={isProcessing}
+          progress={job.progress}
+          title="Preparing your download"
+          message={processingMessage}
+        />
+
         <UtilityGrid />
 
-        <footer className="border-t border-border py-8 text-center text-xs text-muted-foreground">
+        <footer className="border-t border-border px-4 py-8 text-center text-xs text-muted-foreground">
           © {new Date().getFullYear()} MediaForge. Built for speed.
         </footer>
       </div>

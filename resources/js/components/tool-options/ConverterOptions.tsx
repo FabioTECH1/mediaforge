@@ -1,5 +1,6 @@
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { AlertTriangle } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -37,7 +38,7 @@ const iconSizes = [16, 24, 32, 48, 64];
 
 export function ConverterOptions({ options, onChange }: Props) {
   return (
-    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
+    <div className="space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5">
       <div className="space-y-2">
         <Label className="text-sm font-medium">Output Format</Label>
         <Select
@@ -111,8 +112,9 @@ export function ConverterOptions({ options, onChange }: Props) {
       </div>
 
       {options.format === "jpg" && options.maintainTransparency && (
-        <p className="text-xs text-destructive/80">
-          ⚠ JPG does not support transparency. A white background will be used.
+        <p className="flex items-start gap-2 text-xs leading-5 text-destructive/80">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          JPG does not support transparency. A white background will be used.
         </p>
       )}
     </div>

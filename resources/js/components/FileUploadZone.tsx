@@ -40,6 +40,11 @@ export function FileUploadZone({
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const acceptedFormats = accept
+    .split(",")
+    .map((extension) => extension.trim().replace(/^\./, "").toUpperCase())
+    .filter((extension, index, formats) => extension !== "JPEG" && formats.indexOf(extension) === index)
+    .join(", ");
 
   const processFiles = useCallback(
     (fileList: FileList) => {
@@ -124,7 +129,16 @@ export function FileUploadZone({
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
-        className={`group relative flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 transition-all duration-200 ${
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-label={`Choose ${multiple ? "files" : "a file"}. Accepted formats: ${acceptedFormats}`}
+        className={`group relative flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:p-10 ${
           isDragging
             ? "border-primary bg-primary/5"
             : "border-border hover:border-primary/40 hover:bg-secondary/40"
@@ -138,7 +152,7 @@ export function FileUploadZone({
             Drop {multiple ? "files" : "a file"} here or <span className="text-primary">browse</span>
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Accepted: {accept} • Max size: {maxSizeMB}MB
+            {acceptedFormats} · Up to {maxSizeMB} MB per file
           </p>
         </div>
         <input
@@ -147,6 +161,7 @@ export function FileUploadZone({
           accept={accept}
           multiple={multiple}
           className="hidden"
+          aria-hidden="true"
           onChange={(event) => {
             if (event.target.files) {
               processFiles(event.target.files);

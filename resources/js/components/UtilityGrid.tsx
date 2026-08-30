@@ -22,7 +22,7 @@ function ToolCard({ tool, index, ziggyConfig }: { tool: UtilityTool; index: numb
       <div className={`rounded-lg bg-secondary p-2.5 ${categoryColors[tool.category]}`}>
         <Icon className="h-5 w-5" />
       </div>
-      <div>
+      <div className="min-w-0">
         <h3 className="text-sm font-semibold text-foreground">{tool.title}</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">{tool.description}</p>
       </div>
@@ -40,7 +40,7 @@ function ToolCard({ tool, index, ziggyConfig }: { tool: UtilityTool; index: numb
       {isComingSoon ? (
         <div
           aria-disabled="true"
-          className="relative flex min-h-full cursor-not-allowed flex-col items-start gap-3 overflow-hidden rounded-xl border border-border bg-card p-5 text-left shadow-sm shadow-black/10"
+          className="relative flex min-h-full cursor-not-allowed flex-row items-start gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 text-left shadow-sm shadow-black/10 sm:flex-col sm:p-5"
         >
           {content}
           <div className="absolute inset-0 flex items-center justify-center bg-card/75 backdrop-blur-[1px]">
@@ -52,7 +52,7 @@ function ToolCard({ tool, index, ziggyConfig }: { tool: UtilityTool; index: numb
       ) : (
         <Link
           href={route("tool.show", { toolId: tool.id }, false, ziggyConfig)}
-          className="group flex min-h-full flex-col items-start gap-3 rounded-xl border border-border bg-card p-5 text-left shadow-sm shadow-black/10 transition-all duration-200 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 active:scale-[0.97]"
+          className="group flex min-h-full flex-row items-start gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-sm shadow-black/10 transition-all duration-200 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 active:scale-[0.97] sm:flex-col sm:p-5"
         >
           {content}
         </Link>
@@ -66,7 +66,7 @@ export function UtilityGrid() {
   const ziggyConfig = props.ziggy as any;
 
   return (
-    <section id="tools" className="scroll-mt-20 py-16">
+    <section id="tools" className="scroll-mt-20 px-4 py-12 sm:px-6 sm:py-16">
       <div className="container mx-auto max-w-3xl">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -79,7 +79,7 @@ export function UtilityGrid() {
           <p className="mt-2 text-sm text-muted-foreground">PDF, image & audio tools in one place.</p>
         </motion.div>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 md:gap-4">
           {tools.map((tool, i) => (
             <ToolCard key={tool.id} tool={tool} index={i} ziggyConfig={ziggyConfig} />
           ))}

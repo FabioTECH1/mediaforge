@@ -32,7 +32,7 @@ const qualities = [
 
 export function VideoDownloadOptions({ options, onChange, disabled }: Props) {
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+    <div className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       {!options.audioOnly && (
         <div className="space-y-2 transition-all">
           <Label className="text-sm font-medium">Quality</Label>

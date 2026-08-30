@@ -75,7 +75,6 @@ export default function ToolPage({ toolId }: ToolPageProps) {
   const [phase, setPhase] = useState<Phase>("upload");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [logs, setLogs] = useState<string[]>([]);
   const [downloadUrl, setDownloadUrl] = useState<string>();
   const [resultFileName, setResultFileName] = useState<string>();
   const [resultFileSize, setResultFileSize] = useState<string>();
@@ -126,8 +125,6 @@ export default function ToolPage({ toolId }: ToolPageProps) {
         }
 
         setProgress(statusData.progress);
-        setLogs(statusData.logs);
-
         if (statusData.filename) {
           setResultFileName(statusData.filename);
         }
@@ -248,8 +245,8 @@ export default function ToolPage({ toolId }: ToolPageProps) {
 
     stopPolling();
     setPhase("processing");
+    setIsSubmitting(true);
     setProgress(1);
-    setLogs(["Uploading files..."]);
     setErrorMessage(undefined);
     setDownloadUrl(undefined);
 
@@ -274,7 +271,6 @@ export default function ToolPage({ toolId }: ToolPageProps) {
       forceFormData: true,
       preserveState: true,
       preserveScroll: true,
-      onStart: () => setIsSubmitting(true),
       onProgress: (event) => {
         const percentage = event?.percentage ?? 0;
         setProgress(Math.max(1, Math.min(15, Math.round(percentage * 0.15))));
@@ -288,7 +284,6 @@ export default function ToolPage({ toolId }: ToolPageProps) {
           return;
         }
 
-        setLogs(["Upload complete.", "Waiting for the media processor..."]);
         startPolling(jobId);
       },
       onError: (errors) => {
@@ -315,7 +310,6 @@ export default function ToolPage({ toolId }: ToolPageProps) {
     setPhase("upload");
     setIsSubmitting(false);
     setProgress(0);
-    setLogs([]);
     setDownloadUrl(undefined);
     setResultFileName(undefined);
     setResultFileSize(undefined);
@@ -369,12 +363,28 @@ export default function ToolPage({ toolId }: ToolPageProps) {
         : toolId === "pdf-merge"
           ? data.mergeSplitOpts.mode === "merge" ? "Download Merged PDF" : "Download ZIP"
           : "Download MP3";
+  const activeProcessingMessage = toolId === "img-convert"
+    ? "We are converting your images now. Your download will be ready shortly."
+    : toolId === "img-compress"
+      ? "We are reducing the image sizes while preserving their quality."
+      : toolId === "pdf-merge"
+        ? data.mergeSplitOpts.mode === "merge"
+          ? "We are combining your PDFs in the order you selected."
+          : "We are separating your PDF into the requested files."
+        : "We are extracting the audio and preparing your MP3.";
+  const processingMessage = isSubmitting
+    ? "We are securely uploading your files and getting them ready."
+    : progress >= 90
+      ? "Almost done — we are packaging your file for download."
+      : progress > 15
+        ? activeProcessingMessage
+        : "Your files are ready. Processing will begin in a moment.";
 
   return (
     <div className="min-h-screen">
       <Head title={config.title} />
       <Navbar />
-      <main className="container mx-auto max-w-xl px-4 py-10 sm:px-0">
+      <main className="container mx-auto max-w-xl px-4 py-6 sm:px-6 sm:py-10">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -382,19 +392,19 @@ export default function ToolPage({ toolId }: ToolPageProps) {
         >
           <Link
             href={route("home", {}, false, ziggyConfig)}
-            className="mb-8 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            className="mb-6 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground sm:mb-8"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Home
           </Link>
 
-          <div className="mb-8 flex items-center gap-4">
+          <div className="mb-6 flex items-start gap-3 sm:mb-8 sm:items-center sm:gap-4">
             <div className={`rounded-xl bg-secondary p-3 ${categoryColors[config.category]}`}>
               <Icon className="h-6 w-6" />
             </div>
-            <div>
-              <h1 className="text-2xl font-bold">{config.title}</h1>
-              <p className="mt-0.5 text-sm text-muted-foreground">{config.description}</p>
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold sm:text-2xl">{config.title}</h1>
+              <p className="mt-1 text-sm leading-5 text-muted-foreground">{config.description}</p>
             </div>
           </div>
         </motion.div>
@@ -461,13 +471,13 @@ export default function ToolPage({ toolId }: ToolPageProps) {
           <ToolProcessingState
             phase={phase}
             progress={progress}
-            logs={logs}
             resultFileName={resultFileName || config.resultFileName}
             fileSize={resultFileSize}
             downloadUrl={downloadUrl}
             errorMessage={errorMessage}
             previewType={previewType}
             processingLabel={processingLabel}
+            processingMessage={processingMessage}
             successTitle={successTitle}
             downloadLabel={downloadLabel}
             resetLabel={isImageTool
