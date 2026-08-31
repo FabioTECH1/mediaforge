@@ -2,9 +2,29 @@
 
 use App\Jobs\ProcessPdfsJob;
 use App\Utils\PdfProcessor;
+use App\Utils\ToolJobCancellation;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+
+test('does not process a PDF after cancellation is requested', function () {
+    Storage::fake('local');
+    $jobId = '01KPDFCANCELLED00000000000';
+    $inputPath = "tool-uploads/{$jobId}/0.pdf";
+    Storage::disk('local')->put($inputPath, 'pdf');
+    ToolJobCancellation::request($jobId);
+    $processor = Mockery::mock(PdfProcessor::class);
+    $processor->shouldNotReceive('merge', 'split');
+
+    (new ProcessPdfsJob(
+        $jobId,
+        [['path' => $inputPath, 'name' => 'document.pdf']],
+        ['mergeSplit' => ['mode' => 'merge', 'splitMethod' => null, 'pageRanges' => null]],
+    ))->handle($processor);
+
+    Storage::disk('local')->assertMissing($inputPath);
+    Storage::disk('local')->assertMissing("downloads/merged_document_{$jobId}.pdf");
+});
 
 test('merges PDFs in order and removes the private sources', function () {
     Storage::fake('local');
@@ -34,7 +54,9 @@ test('merges PDFs in order and removes the private sources', function () {
         ->status->toBe('completed')
         ->progress->toBe(100)
         ->filename->toBe("merged_document_{$jobId}.pdf")
-        ->previewType->toBe('file');
+        ->displayFilename->toBe('merged_document.pdf')
+        ->previewType->toBe('pdf')
+        ->expiresAt->toBeString();
 });
 
 test('splits selected page ranges into a ZIP archive', function () {
@@ -60,6 +82,7 @@ test('splits selected page ranges into a ZIP archive', function () {
     Storage::disk('local')->assertMissing($inputPath);
     expect(Cache::get("tool_job_{$jobId}"))
         ->status->toBe('completed')
+        ->displayFilename->toBe('report_split.zip')
         ->previewType->toBe('archive');
 });
 
@@ -83,6 +106,8 @@ test('splits a PDF into fixed page groups', function () {
     expect($archive->getNameIndex(1))->toBe('pages_3-4.pdf');
     expect($archive->getNameIndex(2))->toBe('page_5.pdf');
     $archive->close();
+    expect(Cache::get("tool_job_{$jobId}"))
+        ->displayFilename->toBe('handbook_split.zip');
 });
 
 test('extracts every PDF page into a ZIP archive', function () {
@@ -104,6 +129,8 @@ test('extracts every PDF page into a ZIP archive', function () {
     expect($archive->getNameIndex(0))->toBe('page_1.pdf');
     expect($archive->getNameIndex(2))->toBe('page_3.pdf');
     $archive->close();
+    expect(Cache::get("tool_job_{$jobId}"))
+        ->displayFilename->toBe('slides_split.zip');
 });
 
 test('returns a stable error and cleans files for an invalid page range', function () {

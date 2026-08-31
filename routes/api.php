@@ -16,5 +16,5 @@ Route::get('/download/{jobId}/progress', [DownloadController::class, 'progress']
     ->name('api.download.progress');
 
 Route::get('/download/{jobId}/file', [DownloadController::class, 'file'])
-    ->middleware(['signed', 'throttle:30,1'])
+    ->middleware(['signed:relative', 'throttle:30,1'])
     ->name('api.download.file');

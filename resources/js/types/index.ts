@@ -1,5 +1,5 @@
 export type Platform = "tiktok" | "youtube" | "twitter" | "instagram";
-export type DownloadStatus = "queued" | "processing" | "downloading" | "processing_video" | "moving_file" | "generating_url" | "completed" | "failed";
+export type DownloadStatus = "queued" | "processing" | "downloading" | "processing_video" | "moving_file" | "generating_url" | "completed" | "failed" | "cancelled";
 export type JobStatus = "idle" | "processing" | "success" | "error";
 
 export interface JobState {
@@ -14,6 +14,7 @@ export interface JobState {
 
 export interface DownloadJobResponse {
   jobId: string;
+  cancelToken: string;
   status: DownloadStatus;
   message: string;
   platform: string;
@@ -28,6 +29,7 @@ export interface DownloadStatusResponse {
   filename?: string | null;
   downloadName?: string | null;
   fileSize?: string | null;
+  expiresAt?: string | null;
   timestamp: string;
   error?: string | null;
   logs: Array<{

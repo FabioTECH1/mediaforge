@@ -18,8 +18,11 @@ test('queues one validated video for MP3 extraction', function () {
         'options' => '{}',
     ]);
 
-    $response->assertRedirect('/tool/vid-mp3')->assertSessionHas('jobId');
     $jobId = session('jobId');
+    $response->assertRedirect(route('tool.result', [
+        'toolId' => 'vid-mp3',
+        'jobId' => $jobId,
+    ], false))->assertSessionHas('jobId');
     expect($jobId)->toBeString();
     Storage::disk('local')->assertExists("tool-uploads/{$jobId}.mp4");
     Bus::assertDispatched(VideoToMp3Job::class, function (VideoToMp3Job $job) use ($jobId): bool {
@@ -30,6 +33,74 @@ test('queues one validated video for MP3 extraction', function () {
     expect(Cache::get("tool_job_{$jobId}"))
         ->status->toBe('queued')
         ->progress->toBe(0);
+});
+
+test('reuses an active MP3 conversion for an identical upload', function () {
+    Storage::fake('local');
+    Bus::fake([VideoToMp3Job::class]);
+    $video = fn () => UploadedFile::fake()->create('sample.mp4', 512, 'video/mp4');
+
+    $firstResponse = $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        'files' => [$video()],
+        'options' => '{}',
+    ]);
+    $firstJobId = session('jobId');
+    $firstResponse->assertRedirect(route('tool.result', [
+        'toolId' => 'vid-mp3',
+        'jobId' => $firstJobId,
+    ], false));
+
+    $secondResponse = $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        'files' => [$video()],
+        'options' => '{}',
+    ]);
+
+    expect(session('jobId'))->toBe($firstJobId);
+    $secondResponse->assertRedirect(route('tool.result', [
+        'toolId' => 'vid-mp3',
+        'jobId' => $firstJobId,
+    ], false));
+    Bus::assertDispatchedTimes(VideoToMp3Job::class, 1);
+    Storage::disk('local')->assertExists("tool-uploads/{$firstJobId}.mp4");
+    expect(Storage::disk('local')->allFiles('tool-uploads'))->toHaveCount(1);
+});
+
+test('reuses a completed MP3 conversion when the output still exists', function () {
+    Storage::fake('local');
+    Bus::fake([VideoToMp3Job::class]);
+    $video = fn () => UploadedFile::fake()->create('sample.mp4', 512, 'video/mp4');
+
+    $firstResponse = $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        'files' => [$video()],
+        'options' => '{}',
+    ]);
+    $jobId = session('jobId');
+    $firstResponse->assertRedirect(route('tool.result', [
+        'toolId' => 'vid-mp3',
+        'jobId' => $jobId,
+    ], false));
+    $filename = "sample_{$jobId}.mp3";
+    Storage::disk('local')->put("downloads/{$filename}", 'converted mp3 contents');
+    Cache::put("tool_job_{$jobId}", [
+        'status' => 'completed',
+        'progress' => 100,
+        'logs' => ['Audio extraction complete.'],
+        'toolId' => 'vid-mp3',
+        'filename' => $filename,
+    ], now()->addHour());
+
+    $reusedResponse = $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        'files' => [$video()],
+        'options' => '{}',
+    ]);
+
+    expect(session('jobId'))->toBe($jobId);
+    $reusedResponse->assertRedirect(route('tool.result', [
+        'toolId' => 'vid-mp3',
+        'jobId' => $jobId,
+    ], false));
+    Bus::assertDispatchedTimes(VideoToMp3Job::class, 1);
+    expect(Storage::disk('local')->allFiles('tool-uploads'))->toHaveCount(1);
 });
 
 test('returns validation errors when no video is uploaded', function () {
@@ -47,10 +118,15 @@ test('returns an Inertia-compatible error when tool processing is rate limited',
     Bus::fake([VideoToMp3Job::class]);
 
     foreach (range(1, 10) as $attempt) {
-        $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        $response = $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
             'files' => [UploadedFile::fake()->create("sample-{$attempt}.mp4", 1, 'video/mp4')],
             'options' => '{}',
-        ])->assertRedirect('/tool/vid-mp3');
+        ]);
+        $jobId = session('jobId');
+        $response->assertRedirect(route('tool.result', [
+            'toolId' => 'vid-mp3',
+            'jobId' => $jobId,
+        ], false));
     }
 
     $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
@@ -87,6 +163,27 @@ test('rejects files whose content is not a supported video', function () {
 
     $response->assertRedirect('/tool/vid-mp3')
         ->assertSessionHasErrors(['files.0' => 'Upload a supported MP4, MOV, AVI, MKV, WebM, MPEG, or MPG video.']);
+    Bus::assertNotDispatched(VideoToMp3Job::class);
+});
+
+test('explains when PHP rejects a video before validation', function () {
+    Bus::fake([VideoToMp3Job::class]);
+    $video = new UploadedFile(
+        path: __FILE__,
+        originalName: 'too-large.mp4',
+        mimeType: 'video/mp4',
+        error: UPLOAD_ERR_INI_SIZE,
+        test: true,
+    );
+
+    $response = $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        'files' => [$video],
+    ]);
+
+    $response->assertRedirect('/tool/vid-mp3')
+        ->assertSessionHasErrors([
+            'files.0' => 'The server could not accept this upload. The video may exceed its current upload limit.',
+        ]);
     Bus::assertNotDispatched(VideoToMp3Job::class);
 });
 
@@ -140,6 +237,31 @@ test('returns a signed private download URL for completed jobs', function () {
     Storage::disk('public')->assertMissing('downloads/'.$filename);
 });
 
+test('serves completed PDFs inline for browser preview', function () {
+    Storage::fake('local');
+    $jobId = '01KPDFINLINEPREVIEW00000000';
+    $filename = "merged_document_{$jobId}.pdf";
+    Storage::disk('local')->put("downloads/{$filename}", "%PDF-1.4\n%%EOF");
+    Cache::put("tool_job_{$jobId}", [
+        'status' => 'completed',
+        'progress' => 100,
+        'logs' => ['PDF merge complete.'],
+        'filename' => $filename,
+        'displayFilename' => 'merged_document.pdf',
+        'previewType' => 'pdf',
+    ], now()->addHour());
+
+    $downloadUrl = $this->getJson("/api/tools/{$jobId}/status")
+        ->assertSuccessful()
+        ->assertJsonPath('previewType', 'pdf')
+        ->json('downloadUrl');
+
+    $this->get($downloadUrl)
+        ->assertSuccessful()
+        ->assertHeader('content-type', 'application/pdf')
+        ->assertHeader('content-disposition', 'inline; filename=merged_document.pdf');
+});
+
 test('returns 404 for expired tool jobs', function () {
     $response = $this->getJson('/api/tools/missing/status');
 
@@ -147,8 +269,100 @@ test('returns 404 for expired tool jobs', function () {
         'status' => 'failed',
         'progress' => 0,
         'logs' => [],
-        'error' => 'not_found',
+        'error' => 'expired_or_missing',
     ]);
+});
+
+test('returns 410 and revokes access when a tool result has expired', function () {
+    Storage::fake('local');
+    $jobId = '01KEXPIREDRESULT00000000000';
+    $filename = "expired_{$jobId}.pdf";
+    $fingerprint = 'expired-tool-fingerprint';
+    Storage::disk('local')->put("downloads/{$filename}", "%PDF-1.4\n%%EOF");
+    Cache::put("tool_job_{$jobId}", [
+        'status' => 'completed',
+        'progress' => 100,
+        'logs' => ['PDF merge complete.'],
+        'toolId' => 'pdf-merge',
+        'filename' => $filename,
+        'fingerprint' => $fingerprint,
+        'expiresAt' => now()->subMinute()->toISOString(),
+    ], now()->addHour());
+    Cache::put("tool_vid_mp3:fingerprint:{$fingerprint}:320k", $jobId, now()->addHour());
+
+    $this->getJson("/api/tools/{$jobId}/status")
+        ->assertGone()
+        ->assertExactJson([
+            'status' => 'failed',
+            'progress' => 0,
+            'logs' => [],
+            'error' => 'expired',
+            'message' => 'This result has expired. Start the utility again to create a new one.',
+        ]);
+
+    expect(Cache::get("tool_job_{$jobId}"))->toBeNull();
+    expect(Cache::get("tool_vid_mp3:fingerprint:{$fingerprint}:320k"))->toBeNull();
+    Storage::disk('local')->assertMissing("downloads/{$filename}");
+});
+
+test('does not reuse an expired MP3 conversion', function () {
+    Storage::fake('local');
+    Bus::fake([VideoToMp3Job::class]);
+    $video = UploadedFile::fake()->create('sample.mp4', 512, 'video/mp4');
+    $firstResponse = $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        'files' => [$video],
+        'options' => '{}',
+    ]);
+    $expiredJobId = session('jobId');
+    $firstResponse->assertRedirect(route('tool.result', [
+        'toolId' => 'vid-mp3',
+        'jobId' => $expiredJobId,
+    ], false));
+    $expiredData = Cache::get("tool_job_{$expiredJobId}");
+    $expiredFilename = "sample_{$expiredJobId}.mp3";
+    Storage::disk('local')->put("downloads/{$expiredFilename}", 'expired audio');
+    Cache::put("tool_job_{$expiredJobId}", [
+        ...$expiredData,
+        'status' => 'completed',
+        'filename' => $expiredFilename,
+        'expiresAt' => now()->subMinute()->toISOString(),
+    ], now()->addHour());
+
+    $secondResponse = $this->from('/tool/vid-mp3')->post('/api/tools/vid-mp3/process', [
+        'files' => [UploadedFile::fake()->create('sample.mp4', 512, 'video/mp4')],
+        'options' => '{}',
+    ]);
+    $newJobId = session('jobId');
+
+    expect($newJobId)->not->toBe($expiredJobId);
+    $secondResponse->assertRedirect(route('tool.result', [
+        'toolId' => 'vid-mp3',
+        'jobId' => $newJobId,
+    ], false));
+    Storage::disk('local')->assertMissing("downloads/{$expiredFilename}");
+    Bus::assertDispatchedTimes(VideoToMp3Job::class, 2);
+});
+
+test('denies a previously signed file URL after the result expires', function () {
+    Storage::fake('local');
+    $jobId = '01KSIGNEDRESULTEXPIRY000000';
+    $filename = "result_{$jobId}.pdf";
+    Storage::disk('local')->put("downloads/{$filename}", "%PDF-1.4\n%%EOF");
+    Cache::put("tool_job_{$jobId}", [
+        'status' => 'completed',
+        'progress' => 100,
+        'logs' => ['PDF merge complete.'],
+        'toolId' => 'pdf-merge',
+        'filename' => $filename,
+        'expiresAt' => now()->addMinute()->toISOString(),
+    ], now()->addHour());
+    $downloadUrl = $this->getJson("/api/tools/{$jobId}/status")
+        ->assertSuccessful()
+        ->json('downloadUrl');
+
+    $this->travel(2)->minutes();
+
+    $this->get($downloadUrl)->assertGone();
 });
 
 test('queues image conversion with validated options', function () {
@@ -167,8 +381,11 @@ test('queues image conversion with validated options', function () {
         ]),
     ]);
 
-    $response->assertRedirect('/tool/img-convert')->assertSessionHas('jobId');
     $jobId = session('jobId');
+    $response->assertRedirect(route('tool.result', [
+        'toolId' => 'img-convert',
+        'jobId' => $jobId,
+    ], false))->assertSessionHas('jobId');
     Storage::disk('local')->assertExists("tool-uploads/{$jobId}/0.png");
     Bus::assertDispatched(ProcessImagesJob::class, function (ProcessImagesJob $job) use ($jobId): bool {
         return $job->jobId === $jobId
@@ -196,7 +413,11 @@ test('queues multi-resolution ICO conversion', function () {
         ]),
     ]);
 
-    $response->assertRedirect('/tool/img-convert')->assertSessionHasNoErrors();
+    $jobId = session('jobId');
+    $response->assertRedirect(route('tool.result', [
+        'toolId' => 'img-convert',
+        'jobId' => $jobId,
+    ], false))->assertSessionHasNoErrors();
     Bus::assertDispatched(ProcessImagesJob::class, function (ProcessImagesJob $job): bool {
         return $job->options['converter']['format'] === 'ico'
             && $job->options['converter']['icoSizes'] === [24, 48, 64];
@@ -279,8 +500,11 @@ test('queues multiple images for compression', function () {
         ]),
     ]);
 
-    $response->assertRedirect('/tool/img-compress')->assertSessionHas('jobId');
     $jobId = session('jobId');
+    $response->assertRedirect(route('tool.result', [
+        'toolId' => 'img-compress',
+        'jobId' => $jobId,
+    ], false))->assertSessionHas('jobId');
     Storage::disk('local')->assertExists("tool-uploads/{$jobId}/0.jpg");
     Storage::disk('local')->assertExists("tool-uploads/{$jobId}/1.png");
     Bus::assertDispatched(ProcessImagesJob::class, function (ProcessImagesJob $job): bool {
@@ -372,8 +596,11 @@ test('queues PDFs for merging in their submitted order', function () {
         ]),
     ]);
 
-    $response->assertRedirect('/tool/pdf-merge')->assertSessionHas('jobId');
     $jobId = session('jobId');
+    $response->assertRedirect(route('tool.result', [
+        'toolId' => 'pdf-merge',
+        'jobId' => $jobId,
+    ], false))->assertSessionHas('jobId');
     Storage::disk('local')->assertExists("tool-uploads/{$jobId}/0.pdf");
     Storage::disk('local')->assertExists("tool-uploads/{$jobId}/1.pdf");
     Bus::assertDispatched(ProcessPdfsJob::class, function (ProcessPdfsJob $job) use ($jobId): bool {
@@ -401,7 +628,11 @@ test('queues one PDF for splitting every specified number of pages', function ()
         ]),
     ]);
 
-    $response->assertRedirect('/tool/pdf-merge')->assertSessionHasNoErrors();
+    $jobId = session('jobId');
+    $response->assertRedirect(route('tool.result', [
+        'toolId' => 'pdf-merge',
+        'jobId' => $jobId,
+    ], false))->assertSessionHasNoErrors();
     Bus::assertDispatched(ProcessPdfsJob::class, function (ProcessPdfsJob $job): bool {
         return count($job->inputs) === 1
             && $job->options['mergeSplit'] === [

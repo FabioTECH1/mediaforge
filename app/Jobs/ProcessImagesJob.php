@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\Utils\ImageProcessor;
+use App\Utils\ToolJobCancellation;
+use App\Utils\ToolResultAccess;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -48,6 +50,10 @@ class ProcessImagesJob implements ShouldQueue
         $outputPath = $this->outputPath();
 
         try {
+            if ($this->finishCancellation($workDirectory, $outputPath)) {
+                return;
+            }
+
             $disk->makeDirectory($workDirectory);
             $disk->makeDirectory('downloads');
             $this->updateStatus(10, ['Preparing images...']);
@@ -66,6 +72,11 @@ class ProcessImagesJob implements ShouldQueue
                     $disk->path($input['path']),
                     $disk->path($workPath),
                 );
+
+                if ($this->finishCancellation($workDirectory, $outputPath)) {
+                    return;
+                }
+
                 $entries[] = ['name' => $entryName, 'path' => $workPath];
                 $progress = 10 + (int) floor((($index + 1) / count($this->inputs)) * 70);
                 $this->updateStatus($progress, ["Processed {$entryName}."]);
@@ -85,13 +96,18 @@ class ProcessImagesJob implements ShouldQueue
                 throw new RuntimeException('The image processor did not produce an output file.');
             }
 
+            if ($this->finishCancellation($workDirectory, $outputPath)) {
+                return;
+            }
+
             $this->updateStatus(
                 progress: 100,
                 logs: ['Image processing complete.'],
                 status: 'completed',
                 extra: [
                     'filename' => basename($outputPath),
-                    'fileSize' => Number::fileSize($size),
+                    'displayFilename' => $this->displayFilename(),
+                    'fileSize' => Number::fileSize($size, precision: 0, maxPrecision: 2),
                     'previewType' => count($entries) > 1
                         ? 'archive'
                         : (pathinfo($outputPath, PATHINFO_EXTENSION) === 'ico' ? 'file' : 'image'),
@@ -126,6 +142,11 @@ class ProcessImagesJob implements ShouldQueue
         $disk->delete($this->outputPath());
         $disk->deleteDirectory("tool-work/{$this->jobId}");
         $this->cleanupInputs();
+
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $this->recordFailure(
             'processor_unavailable',
             'The image processor is temporarily unavailable. Please try again.',
@@ -188,6 +209,25 @@ class ProcessImagesJob implements ShouldQueue
         return "downloads/{$name}{$suffix}_{$this->jobId}.{$format}";
     }
 
+    private function displayFilename(): string
+    {
+        if (count($this->inputs) > 1) {
+            return $this->toolId === 'img-convert'
+                ? 'converted_images.zip'
+                : 'compressed_images.zip';
+        }
+
+        $input = $this->inputs[0];
+        $format = $this->toolId === 'img-convert'
+            ? $this->options['converter']['format']
+            : strtolower(pathinfo($input['path'], PATHINFO_EXTENSION));
+        $format = $format === 'jpeg' ? 'jpg' : $format;
+        $name = Str::slug(pathinfo($input['name'], PATHINFO_FILENAME), '_') ?: 'image';
+        $suffix = $this->toolId === 'img-compress' ? '_compressed' : '';
+
+        return "{$name}{$suffix}.{$format}";
+    }
+
     /**
      * @param  array<int, array{name: string, path: string}>  $entries
      */
@@ -235,6 +275,20 @@ class ProcessImagesJob implements ShouldQueue
         $disk->deleteDirectory("tool-uploads/{$this->jobId}");
     }
 
+    private function finishCancellation(string $workDirectory, string $outputPath): bool
+    {
+        if (! ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return false;
+        }
+
+        $disk = Storage::disk('local');
+        $disk->delete($outputPath);
+        $disk->deleteDirectory($workDirectory);
+        $this->cleanupInputs();
+
+        return true;
+    }
+
     private function recordFailure(string $error, string $message): void
     {
         $this->updateStatus(
@@ -259,6 +313,10 @@ class ProcessImagesJob implements ShouldQueue
         string $status = 'processing',
         array $extra = [],
     ): void {
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $data = Cache::get($this->cacheKey(), [
             'progress' => 0,
             'logs' => [],
@@ -270,7 +328,13 @@ class ProcessImagesJob implements ShouldQueue
         $data['logs'] = array_values(array_unique(array_merge($data['logs'] ?? [], $logs)));
         $data = array_merge($data, $extra);
 
-        Cache::put($this->cacheKey(), $data, now()->addHour());
+        $expiration = ToolResultAccess::expiration();
+
+        if (in_array($status, ['completed', 'failed'], true)) {
+            $data['expiresAt'] = $expiration->toISOString();
+        }
+
+        Cache::put($this->cacheKey(), $data, $expiration);
     }
 
     private function cacheKey(): string

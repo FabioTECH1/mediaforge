@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Utils\ToolJobCancellation;
+use App\Utils\ToolResultAccess;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -33,6 +35,7 @@ class VideoToMp3Job implements ShouldQueue
         public string $jobId,
         public string $inputPath,
         public string $originalName,
+        public string $fingerprint = '',
     ) {}
 
     public function handle(): void
@@ -41,6 +44,10 @@ class VideoToMp3Job implements ShouldQueue
         $outputPath = 'downloads/'.$this->outputFilename();
 
         try {
+            if ($this->finishCancellation($outputPath)) {
+                return;
+            }
+
             if (! $disk->exists($this->inputPath)) {
                 throw new RuntimeException('The source video is unavailable.');
             }
@@ -48,21 +55,53 @@ class VideoToMp3Job implements ShouldQueue
             $disk->makeDirectory('downloads');
             $inputAbsolutePath = $disk->path($this->inputPath);
             $outputAbsolutePath = $disk->path($outputPath);
-            $duration = $this->probeDuration($inputAbsolutePath);
+            $media = $this->probeMedia($inputAbsolutePath);
+
+            if ($this->finishCancellation($outputPath)) {
+                return;
+            }
+
+            if ($media['hasAudio'] === false) {
+                $this->recordPermanentFailure(
+                    'no_audio_stream',
+                    'This video does not contain an audio track. Choose a video recorded or downloaded with audio.',
+                );
+                $this->cleanupFiles($outputPath, deleteInput: true);
+
+                return;
+            }
 
             $this->updateStatus(
                 progress: 15,
                 logs: ['Extracting the audio track...'],
             );
 
-            $result = Process::timeout($this->timeout)->run(
+            $process = Process::timeout($this->timeout)->start(
                 $this->ffmpegCommand($inputAbsolutePath, $outputAbsolutePath),
-                function (string $type, string $output) use ($duration): void {
-                    $this->recordProgress($output, $duration);
+                function (string $type, string $output) use ($media): void {
+                    $this->recordProgress($output, $media['duration']);
                 },
             );
 
-            $this->recordProgress($result->output(), $duration);
+            while ($process->running()) {
+                if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+                    $process->stop(1);
+                    $this->finishCancellation($outputPath);
+
+                    return;
+                }
+
+                $process->ensureNotTimedOut();
+                usleep(100_000);
+            }
+
+            $result = $process->wait();
+
+            $this->recordProgress($result->output(), $media['duration']);
+
+            if ($this->finishCancellation($outputPath)) {
+                return;
+            }
 
             if ($result->failed()) {
                 Log::warning('FFmpeg could not extract audio.', [
@@ -72,7 +111,7 @@ class VideoToMp3Job implements ShouldQueue
 
                 $this->recordPermanentFailure(
                     'conversion_failed',
-                    'Audio could not be extracted. The video may be damaged or may not contain an audio track.',
+                    'The audio track could not be decoded. It may be damaged or use an unsupported audio format.',
                 );
                 $this->cleanupFiles($outputPath, deleteInput: true);
 
@@ -97,7 +136,8 @@ class VideoToMp3Job implements ShouldQueue
                 status: 'completed',
                 extra: [
                     'filename' => $this->outputFilename(),
-                    'fileSize' => Number::fileSize($fileSize),
+                    'displayFilename' => $this->displayFilename(),
+                    'fileSize' => Number::fileSize($fileSize, precision: 0, maxPrecision: 2),
                     'timestamp' => now()->toISOString(),
                 ],
             );
@@ -116,6 +156,12 @@ class VideoToMp3Job implements ShouldQueue
     public function failed(?Throwable $exception): void
     {
         $this->cleanupFiles('downloads/'.$this->outputFilename(), deleteInput: true);
+        $this->forgetFingerprint();
+
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $this->recordPermanentFailure(
             'processor_unavailable',
             'The audio processor is temporarily unavailable. Please try again.',
@@ -127,23 +173,37 @@ class VideoToMp3Job implements ShouldQueue
         ]);
     }
 
-    private function probeDuration(string $inputPath): ?float
+    /**
+     * @return array{duration: ?float, hasAudio: ?bool}
+     */
+    private function probeMedia(string $inputPath): array
     {
         $result = Process::timeout(30)->run([
             'ffprobe',
             '-v', 'error',
-            '-show_entries', 'format=duration',
-            '-of', 'default=noprint_wrappers=1:nokey=1',
+            '-select_streams', 'a:0',
+            '-show_entries', 'stream=codec_type:format=duration',
+            '-of', 'json',
             $inputPath,
         ]);
 
         if ($result->failed()) {
-            return null;
+            return ['duration' => null, 'hasAudio' => null];
         }
 
-        $duration = (float) trim($result->output());
+        $probe = json_decode($result->output(), true);
 
-        return $duration > 0 ? $duration : null;
+        if (! is_array($probe)) {
+            return ['duration' => null, 'hasAudio' => null];
+        }
+
+        $duration = (float) ($probe['format']['duration'] ?? 0);
+        $streams = $probe['streams'] ?? [];
+
+        return [
+            'duration' => $duration > 0 ? $duration : null,
+            'hasAudio' => is_array($streams) ? $streams !== [] : null,
+        ];
     }
 
     /**
@@ -157,7 +217,7 @@ class VideoToMp3Job implements ShouldQueue
             '-hide_banner',
             '-loglevel', 'error',
             '-i', $inputPath,
-            '-map', '0:a:0?',
+            '-map', '0:a:0',
             '-vn',
             '-codec:a', 'libmp3lame',
             '-b:a', '320k',
@@ -170,6 +230,10 @@ class VideoToMp3Job implements ShouldQueue
 
     private function recordProgress(string $output, ?float $duration): void
     {
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         if ($duration === null || ! preg_match_all('/out_time_ms=(\d+)/', $output, $matches)) {
             return;
         }
@@ -186,6 +250,7 @@ class VideoToMp3Job implements ShouldQueue
 
     private function recordPermanentFailure(string $error, string $message): void
     {
+        $this->forgetFingerprint();
         $this->updateStatus(
             progress: 0,
             logs: [$message],
@@ -209,11 +274,33 @@ class VideoToMp3Job implements ShouldQueue
         Storage::disk('local')->delete($paths);
     }
 
+    private function finishCancellation(string $outputPath): bool
+    {
+        if (! ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return false;
+        }
+
+        $this->cleanupFiles($outputPath, deleteInput: true);
+        $this->forgetFingerprint();
+
+        return true;
+    }
+
     private function outputFilename(): string
+    {
+        return "{$this->outputBaseName()}_{$this->jobId}.mp3";
+    }
+
+    private function displayFilename(): string
+    {
+        return "{$this->outputBaseName()}.mp3";
+    }
+
+    private function outputBaseName(): string
     {
         $name = Str::slug(pathinfo($this->originalName, PATHINFO_FILENAME), '_') ?: 'audio';
 
-        return "{$name}_{$this->jobId}.mp3";
+        return Str::limit($name, 100, '');
     }
 
     /**
@@ -226,6 +313,10 @@ class VideoToMp3Job implements ShouldQueue
         string $status = 'processing',
         array $extra = [],
     ): void {
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $data = Cache::get($this->cacheKey(), [
             'progress' => 0,
             'logs' => [],
@@ -238,11 +329,24 @@ class VideoToMp3Job implements ShouldQueue
         $data['logs'] = array_values(array_unique(array_merge($data['logs'] ?? [], $logs)));
         $data = array_merge($data, $extra);
 
-        Cache::put($this->cacheKey(), $data, now()->addHour());
+        $expiration = ToolResultAccess::expiration();
+
+        if (in_array($status, ['completed', 'failed'], true)) {
+            $data['expiresAt'] = $expiration->toISOString();
+        }
+
+        Cache::put($this->cacheKey(), $data, $expiration);
     }
 
     private function cacheKey(): string
     {
         return "tool_job_{$this->jobId}";
+    }
+
+    private function forgetFingerprint(): void
+    {
+        if ($this->fingerprint !== '') {
+            Cache::forget("tool_vid_mp3:fingerprint:{$this->fingerprint}:320k");
+        }
     }
 }

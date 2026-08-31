@@ -16,6 +16,7 @@ test('store method validates url and returns job id', function () {
     $response->assertSuccessful();
     $response->assertJsonStructure([
         'jobId',
+        'cancelToken',
         'status',
         'message',
         'platform',
@@ -25,6 +26,7 @@ test('store method validates url and returns job id', function () {
     expect($data['status'])->toBe('queued');
     expect($data['platform'])->toBe('YouTube');
     expect($data['jobId'])->toBeString();
+    expect($data['cancelToken'])->toBeString()->toHaveLength(64);
 
     Bus::assertDispatched(DownloadVideoJob::class);
 });
@@ -91,15 +93,11 @@ test('duplicate active requests reuse one job', function () {
         'quality' => '720p',
     ];
 
-    $firstJobId = $this->postJson('/api/download', $payload)
-        ->assertSuccessful()
-        ->json('jobId');
+    $firstResponse = $this->postJson('/api/download', $payload)->assertSuccessful();
+    $secondResponse = $this->postJson('/api/download', $payload)->assertSuccessful();
 
-    $secondJobId = $this->postJson('/api/download', $payload)
-        ->assertSuccessful()
-        ->json('jobId');
-
-    expect($secondJobId)->toBe($firstJobId);
+    expect($secondResponse->json('jobId'))->toBe($firstResponse->json('jobId'));
+    expect($secondResponse->json('cancelToken'))->not->toBe($firstResponse->json('cancelToken'));
     Bus::assertDispatchedTimes(DownloadVideoJob::class, 1);
 });
 
@@ -240,7 +238,7 @@ test('completed job status includes download url', function () {
 
     $data = $response->json();
     expect($data['status'])->toBe('completed');
-    expect($data['downloadUrl'])->toContain('/api/download/'.$jobId.'/file');
+    expect($data['downloadUrl'])->toStartWith('/api/download/'.$jobId.'/file?');
     expect($data['filename'])->toBe($filename);
     expect($data['downloadName'])->toBe($downloadName);
     expect($data['fileSize'])->toBe('15.2 MB');
@@ -268,6 +266,34 @@ test('completed legacy jobs expose a readable download name', function () {
         ->assertSuccessful()
         ->assertJsonPath('filename', $filename)
         ->assertJsonPath('downloadName', 'Flower Pads Official Lyric Video.webm');
+});
+
+test('expired downloads return gone and remove their stored file', function () {
+    Storage::fake('local');
+    $jobId = '01KEXPIREDDOWNLOAD0000000';
+    $filename = $jobId.'.mp4';
+    $fingerprint = 'expired-download-fingerprint';
+    Storage::disk('local')->put("downloads/{$filename}", 'video contents');
+
+    Cache::put("download:{$jobId}", [
+        'status' => 'completed',
+        'progress' => 100,
+        'message' => 'Download completed successfully!',
+        'platform' => 'YouTube',
+        'filename' => $filename,
+        'fingerprint' => $fingerprint,
+        'expiresAt' => now()->subMinute()->toISOString(),
+        'timestamp' => now()->subHour()->toISOString(),
+    ], now()->addHour());
+    Cache::put("download:fingerprint:{$fingerprint}", $jobId, now()->addHour());
+
+    $this->getJson("/api/download/{$jobId}/status")
+        ->assertGone()
+        ->assertJsonPath('error', 'expired');
+
+    Storage::disk('local')->assertMissing("downloads/{$filename}");
+    expect(Cache::get("download:{$jobId}"))->toBeNull();
+    expect(Cache::get("download:fingerprint:{$fingerprint}"))->toBeNull();
 });
 
 test('failed job status includes error information', function () {

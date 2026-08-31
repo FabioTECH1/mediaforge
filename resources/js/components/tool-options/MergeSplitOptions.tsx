@@ -95,7 +95,7 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
 
         <TabsContent value="merge" className="space-y-3">
           <p className="text-xs text-muted-foreground">
-            Upload up to 10 PDFs, with a 100MB combined limit.
+            Upload 2–10 PDFs (100MB combined), then arrange their merge order.
           </p>
           {orderedFiles.length > 1 && (
             <>
@@ -149,9 +149,6 @@ export function MergeSplitOptions({ options, onChange, files }: Props) {
                 ))}
               </div>
             </>
-          )}
-          {orderedFiles.length <= 1 && (
-            <p className="text-sm text-muted-foreground">Upload 2+ PDFs to enable merge ordering.</p>
           )}
         </TabsContent>
 

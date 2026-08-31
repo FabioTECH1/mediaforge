@@ -4,6 +4,8 @@ namespace App\Jobs;
 
 use App\Utils\PlatformDetector;
 use App\Utils\StatusMessages;
+use App\Utils\ToolJobCancellation;
+use App\Utils\ToolResultAccess;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -51,6 +53,10 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
         $tempPath = null;
 
         try {
+            if ($this->finishCancellation()) {
+                return;
+            }
+
             $platform = PlatformDetector::detect($this->url);
             $this->updateStatus('processing', 10, ['platform' => $platform['name']]);
 
@@ -62,12 +68,41 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
 
             $this->updateStatus('downloading', 20);
 
-            $result = Process::timeout($this->timeout)->run(
+            $process = Process::timeout($this->timeout)->start(
                 $this->command($tempDirectory),
                 function (string $type, string $output): void {
                     $this->recordProgress($output);
                 },
             );
+
+            while ($process->running()) {
+                if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+                    $process->stop(1);
+                    $this->finishCancellation();
+
+                    return;
+                }
+
+                $process->ensureNotTimedOut();
+                usleep(100_000);
+            }
+
+            $result = $process->wait();
+
+            if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+                try {
+                    $tempPath = $this->extractFinalPath(
+                        $result->output()."\n".$result->errorOutput(),
+                        $tempDirectory,
+                    );
+                } catch (Throwable) {
+                    $tempPath = null;
+                }
+
+                $this->finishCancellation($tempPath);
+
+                return;
+            }
 
             if ($result->failed()) {
                 $errorCode = $this->classifyDownloadError($result->errorOutput());
@@ -89,6 +124,11 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
             }
 
             $tempPath = $this->extractFinalPath($result->output()."\n".$result->errorOutput(), $tempDirectory);
+
+            if ($this->finishCancellation($tempPath)) {
+                return;
+            }
+
             $fileSize = filesize($tempPath);
 
             if ($fileSize === false) {
@@ -120,10 +160,15 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
                 throw new RuntimeException('storage_error');
             }
 
+            if ($this->finishCancellation($tempPath, $filename)) {
+                return;
+            }
+
             $this->updateStatus('completed', 100, [
                 'filename' => $filename,
                 'downloadName' => $this->downloadName($filename),
                 'fileSize' => $this->formatFileSize($fileSize),
+                'expiresAt' => ToolResultAccess::expiration()->toISOString(),
             ]);
         } finally {
             if (is_string($tempPath) && is_file($tempPath)) {
@@ -228,6 +273,10 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
     /** @param array<string, mixed> $context */
     private function updateStatus(string $status, int $progress, array $context = []): void
     {
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $data = Cache::get("download:{$this->jobId}", []);
         $data['status'] = $status;
         $data['progress'] = $progress;
@@ -235,7 +284,7 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
         $data['logs'] = $this->getLogs($status, $context);
         $data['timestamp'] = now()->toISOString();
 
-        foreach (['platform', 'filename', 'downloadName', 'fileSize'] as $key) {
+        foreach (['platform', 'filename', 'downloadName', 'fileSize', 'expiresAt'] as $key) {
             if (array_key_exists($key, $context)) {
                 $data[$key] = $context[$key];
             }
@@ -270,6 +319,10 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
 
     private function handleFailure(string $errorCode): void
     {
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $data = Cache::get("download:{$this->jobId}", []);
         $data['status'] = 'failed';
         $data['progress'] = 0;
@@ -283,6 +336,27 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
         if ($this->fingerprint !== '') {
             Cache::forget("download:fingerprint:{$this->fingerprint}");
         }
+    }
+
+    private function finishCancellation(?string $tempPath = null, ?string $storedFilename = null): bool
+    {
+        if (! ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return false;
+        }
+
+        if (is_string($tempPath) && is_file($tempPath)) {
+            unlink($tempPath);
+        }
+
+        if (is_string($storedFilename) && $storedFilename !== '') {
+            Storage::disk('local')->delete("downloads/{$storedFilename}");
+        }
+
+        if ($this->fingerprint !== '') {
+            Cache::forget("download:fingerprint:{$this->fingerprint}");
+        }
+
+        return true;
     }
 
     private function findYtDlp(): string
@@ -387,6 +461,10 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
 
     public function failed(Throwable $exception): void
     {
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $errorCode = in_array($exception->getMessage(), [
             'file_too_large',
             'media_unavailable',

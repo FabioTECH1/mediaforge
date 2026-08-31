@@ -46,18 +46,28 @@ class ImageProcessor
         int $compressionLevel,
         ?float $targetSizeMb,
     ): void {
+        $originalContents = @file_get_contents($inputPath);
+
+        if (! is_string($originalContents)) {
+            throw new RuntimeException('The source image could not be read.');
+        }
+
         $source = $this->load($inputPath);
         $format = $this->format($inputPath);
         $canvas = $this->copyToCanvas($source, $format !== 'jpg');
 
         try {
             if ($format === 'png') {
-                $pngCompression = max(0, min(9, (int) round($compressionLevel / 100 * 9)));
+                $pngCompression = 6 + (int) round($compressionLevel / 100 * 3);
                 $contents = $this->encode($canvas, 'png', pngCompression: $pngCompression);
             } else {
                 $quality = max(10, 100 - (int) round($compressionLevel * 0.75));
                 $targetBytes = $targetSizeMb === null ? null : (int) round($targetSizeMb * 1024 * 1024);
                 $contents = $this->encodeToTarget($canvas, $format, $quality, $targetBytes);
+            }
+
+            if (strlen($contents) >= strlen($originalContents)) {
+                $contents = $originalContents;
             }
 
             $this->write($outputPath, $contents);

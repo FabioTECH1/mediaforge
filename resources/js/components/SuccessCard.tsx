@@ -23,7 +23,7 @@ export function SuccessCard({ job, onReset }: Props) {
             <img
               src={job.downloadUrl}
               alt={job.fileName || 'Preview'}
-              className="aspect-video w-full object-contain"
+              className="h-40 w-full object-contain sm:h-48"
             />
           ) : job.fileName?.match(/\.(mp3|m4a|wav|flac|aac|ogg)$/i) ? (
             <div className="flex aspect-video w-full items-center justify-center p-6 bg-secondary/20">
@@ -106,14 +106,18 @@ export function SuccessCard({ job, onReset }: Props) {
           className="h-12 flex-1 text-base font-semibold"
           onClick={async () => {
             try {
+              const shareUrl = job.downloadUrl
+                ? new URL(job.downloadUrl, window.location.origin).toString()
+                : undefined;
+
               if (navigator.share) {
                 await navigator.share({
                   title: job.fileName,
                   text: `Check out this media: ${job.fileName}`,
-                  url: job.downloadUrl
+                  url: shareUrl,
                 });
-              } else if (job.downloadUrl) {
-                await navigator.clipboard.writeText(job.downloadUrl);
+              } else if (shareUrl) {
+                await navigator.clipboard.writeText(shareUrl);
                 alert('Download link copied to clipboard!');
               }
             } catch {

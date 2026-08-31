@@ -6,6 +6,8 @@ use App\Http\Requests\StoreDownloadRequest;
 use App\Jobs\DownloadVideoJob;
 use App\Utils\PlatformDetector;
 use App\Utils\StatusMessages;
+use App\Utils\ToolJobParticipation;
+use App\Utils\ToolResultAccess;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -45,6 +47,7 @@ class DownloadController extends Controller
                         'level' => 'info',
                     ]],
                     'platform' => $detection['name'],
+                    'fingerprint' => $fingerprint,
                     'timestamp' => now()->toISOString(),
                 ];
 
@@ -77,6 +80,7 @@ class DownloadController extends Controller
 
                 return response()->json([
                     'jobId' => $jobId,
+                    'cancelToken' => $this->cancellationToken($jobId),
                     'status' => 'queued',
                     'message' => StatusMessages::getHumanMessage('queued'),
                     'platform' => $detection['name'],
@@ -105,6 +109,18 @@ class DownloadController extends Controller
             ], 404);
         }
 
+        if (ToolResultAccess::hasExpired($data)) {
+            $this->expireDownload($jobId, $data);
+
+            return response()->json([
+                'status' => 'failed',
+                'progress' => 0,
+                'message' => 'This download has expired. Start again to prepare a new copy.',
+                'logs' => [],
+                'error' => 'expired',
+            ], 410);
+        }
+
         return response()->json([
             'status' => $data['status'],
             'progress' => $data['progress'] ?? 0,
@@ -114,6 +130,7 @@ class DownloadController extends Controller
             'filename' => $data['filename'] ?? null,
             'downloadName' => $this->downloadName($jobId, $data),
             'fileSize' => $data['fileSize'] ?? null,
+            'expiresAt' => $data['expiresAt'] ?? null,
             'logs' => $data['logs'] ?? [],
             'error' => $data['error'] ?? null,
             'timestamp' => $data['timestamp'],
@@ -129,6 +146,11 @@ class DownloadController extends Controller
     {
         $data = Cache::get("download:{$jobId}");
         $filename = is_array($data) ? ($data['filename'] ?? null) : null;
+
+        if (is_array($data) && ToolResultAccess::hasExpired($data)) {
+            $this->expireDownload($jobId, $data);
+            abort(410, 'This download has expired.');
+        }
 
         abort_unless(
             is_string($filename)
@@ -159,6 +181,12 @@ class DownloadController extends Controller
             return null;
         }
 
+        if (ToolResultAccess::hasExpired($data)) {
+            $this->expireDownload($jobId, $data);
+
+            return null;
+        }
+
         $status = $data['status'] ?? 'queued';
         $isActive = in_array($status, ['queued', 'processing', 'downloading', 'processing_video', 'moving_file', 'generating_url'], true);
         $hasCompletedFile = $status === 'completed'
@@ -173,6 +201,7 @@ class DownloadController extends Controller
 
         return response()->json([
             'jobId' => $jobId,
+            'cancelToken' => $this->cancellationToken($jobId),
             'status' => $status,
             'message' => $data['message'] ?? StatusMessages::getHumanMessage($status),
             'platform' => $data['platform'] ?? 'Unknown',
@@ -180,6 +209,7 @@ class DownloadController extends Controller
             'filename' => $data['filename'] ?? null,
             'downloadName' => $this->downloadName($jobId, $data),
             'fileSize' => $data['fileSize'] ?? null,
+            'expiresAt' => $data['expiresAt'] ?? null,
         ], $hasCompletedFile ? 200 : 202);
     }
 
@@ -194,7 +224,12 @@ class DownloadController extends Controller
             return null;
         }
 
-        return URL::temporarySignedRoute('api.download.file', now()->addHour(), ['jobId' => $jobId]);
+        return URL::temporarySignedRoute(
+            'api.download.file',
+            now()->addHour(),
+            ['jobId' => $jobId],
+            absolute: false,
+        );
     }
 
     /** @param array<string, mixed> $data */
@@ -230,5 +265,32 @@ class DownloadController extends Controller
         }
 
         return $extension === '' ? $title : "{$title}.{$extension}";
+    }
+
+    /** @param array<string, mixed> $data */
+    private function expireDownload(string $jobId, array $data): void
+    {
+        $filename = $data['filename'] ?? null;
+
+        if (is_string($filename) && $filename !== '') {
+            Storage::disk('local')->delete("downloads/{$filename}");
+        }
+
+        Cache::forget("download:{$jobId}");
+        Cache::forget("download:{$jobId}:logs");
+        Cache::forget("tool_job_participants_{$jobId}");
+        Cache::forget("tool_job_cancelled_{$jobId}");
+
+        if (is_string($data['fingerprint'] ?? null)) {
+            Cache::forget('download:fingerprint:'.$data['fingerprint']);
+        }
+    }
+
+    private function cancellationToken(string $jobId): string
+    {
+        $token = Str::random(64);
+        ToolJobParticipation::join($jobId, $token);
+
+        return $token;
     }
 }

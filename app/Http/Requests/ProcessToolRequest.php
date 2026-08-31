@@ -92,6 +92,7 @@ class ProcessToolRequest extends FormRequest
             'files.array' => 'Please upload one video file.',
             'files.size' => 'Please upload only one video at a time.',
             'files.0.required' => 'Please upload one video file.',
+            'files.0.uploaded' => 'The server could not accept this upload. The video may exceed its current upload limit.',
             'files.0.file' => 'Upload a supported MP4, MOV, AVI, MKV, WebM, MPEG, or MPG video.',
             'files.0.mimes' => 'Upload a supported MP4, MOV, AVI, MKV, WebM, MPEG, or MPG video.',
             'files.0.max' => 'The video must not exceed 100 MB.',

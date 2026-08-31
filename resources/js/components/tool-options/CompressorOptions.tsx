@@ -54,8 +54,8 @@ export function CompressorOptions({ options, onChange, fileCount }: Props) {
 
       {fileCount > 0 && (
         <div className="rounded-lg bg-secondary/60 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-          {fileCount} image{fileCount === 1 ? "" : "s"} selected. Target size is best-effort for
-          JPEG and WebP; PNG compression preserves all image data.
+          {fileCount} image{fileCount === 1 ? "" : "s"} selected. Target size is approximate. PNG
+          savings may be small; use WebP or JPG for smaller files.
         </div>
       )}
     </div>

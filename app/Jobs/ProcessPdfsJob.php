@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\Utils\PdfProcessor;
+use App\Utils\ToolJobCancellation;
+use App\Utils\ToolResultAccess;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -47,6 +49,10 @@ class ProcessPdfsJob implements ShouldQueue
         $outputPath = $this->outputPath();
 
         try {
+            if ($this->finishCancellation($workDirectory, $outputPath)) {
+                return;
+            }
+
             foreach ($this->inputs as $input) {
                 if (! $disk->exists($input['path'])) {
                     throw new RuntimeException('A source PDF is unavailable.');
@@ -63,6 +69,11 @@ class ProcessPdfsJob implements ShouldQueue
                     array_map(fn (array $input): string => $disk->path($input['path']), $this->inputs),
                     $disk->path($outputPath),
                 );
+
+                if ($this->finishCancellation($workDirectory, $outputPath)) {
+                    return;
+                }
+
                 $this->updateStatus(85, ['PDFs merged successfully.']);
             } else {
                 $entries = $processor->split(
@@ -71,6 +82,11 @@ class ProcessPdfsJob implements ShouldQueue
                     $this->options['mergeSplit']['splitMethod'],
                     $this->options['mergeSplit']['pageRanges'] ?? null,
                 );
+
+                if ($this->finishCancellation($workDirectory, $outputPath)) {
+                    return;
+                }
+
                 $this->updateStatus(80, ['PDF pages split successfully.']);
                 $this->createArchive($entries, $disk->path($outputPath));
             }
@@ -81,14 +97,19 @@ class ProcessPdfsJob implements ShouldQueue
                 throw new RuntimeException('The PDF processor did not produce an output file.');
             }
 
+            if ($this->finishCancellation($workDirectory, $outputPath)) {
+                return;
+            }
+
             $this->updateStatus(
                 progress: 100,
                 logs: [$mode === 'merge' ? 'PDF merge complete.' : 'PDF split complete.'],
                 status: 'completed',
                 extra: [
                     'filename' => basename($outputPath),
-                    'fileSize' => Number::fileSize($size),
-                    'previewType' => $mode === 'merge' ? 'file' : 'archive',
+                    'displayFilename' => $this->displayFilename(),
+                    'fileSize' => Number::fileSize($size, precision: 0, maxPrecision: 2),
+                    'previewType' => $mode === 'merge' ? 'pdf' : 'archive',
                     'timestamp' => now()->toISOString(),
                 ],
             );
@@ -120,6 +141,11 @@ class ProcessPdfsJob implements ShouldQueue
         $disk->delete($this->outputPath());
         $disk->deleteDirectory("tool-work/{$this->jobId}");
         $this->cleanupInputs();
+
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $this->recordFailure(
             'processor_unavailable',
             'The PDF processor is temporarily unavailable. Please try again.',
@@ -140,6 +166,17 @@ class ProcessPdfsJob implements ShouldQueue
         $name = Str::slug(pathinfo($this->inputs[0]['name'], PATHINFO_FILENAME), '_') ?: 'document';
 
         return "downloads/{$name}_split_{$this->jobId}.zip";
+    }
+
+    private function displayFilename(): string
+    {
+        if ($this->options['mergeSplit']['mode'] === 'merge') {
+            return 'merged_document.pdf';
+        }
+
+        $name = Str::slug(pathinfo($this->inputs[0]['name'], PATHINFO_FILENAME), '_') ?: 'document';
+
+        return "{$name}_split.zip";
     }
 
     /**
@@ -175,6 +212,20 @@ class ProcessPdfsJob implements ShouldQueue
         $disk->deleteDirectory("tool-uploads/{$this->jobId}");
     }
 
+    private function finishCancellation(string $workDirectory, string $outputPath): bool
+    {
+        if (! ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return false;
+        }
+
+        $disk = Storage::disk('local');
+        $disk->delete($outputPath);
+        $disk->deleteDirectory($workDirectory);
+        $this->cleanupInputs();
+
+        return true;
+    }
+
     private function recordFailure(string $error, string $message): void
     {
         $this->updateStatus(
@@ -199,6 +250,10 @@ class ProcessPdfsJob implements ShouldQueue
         string $status = 'processing',
         array $extra = [],
     ): void {
+        if (ToolJobCancellation::hasBeenRequested($this->jobId)) {
+            return;
+        }
+
         $data = Cache::get($this->cacheKey(), [
             'progress' => 0,
             'logs' => [],
@@ -210,7 +265,13 @@ class ProcessPdfsJob implements ShouldQueue
         $data['logs'] = array_values(array_unique(array_merge($data['logs'] ?? [], $logs)));
         $data = array_merge($data, $extra);
 
-        Cache::put($this->cacheKey(), $data, now()->addHour());
+        $expiration = ToolResultAccess::expiration();
+
+        if (in_array($status, ['completed', 'failed'], true)) {
+            $data['expiresAt'] = $expiration->toISOString();
+        }
+
+        Cache::put($this->cacheKey(), $data, $expiration);
     }
 
     private function cacheKey(): string

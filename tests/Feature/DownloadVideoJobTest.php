@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\DownloadVideoJob;
+use App\Utils\ToolJobCancellation;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
@@ -72,7 +73,8 @@ test('audio downloads are explicitly transcoded to mp3', function () {
 
     expect(Cache::get("download:{$jobId}"))
         ->status->toBe('completed')
-        ->filename->toEndWith('.mp3');
+        ->filename->toEndWith('.mp3')
+        ->expiresAt->toBeString();
 });
 
 test('completed downloads expose a readable name while retaining the unique storage filename', function () {
@@ -140,4 +142,70 @@ test('download jobs are unique by request fingerprint', function () {
     expect($job)
         ->toBeInstanceOf(ShouldBeUnique::class)
         ->and($job->uniqueId())->toBe('media-download:fingerprint-value');
+});
+
+test('a cancelled download job exits without running or overwriting its status', function () {
+    $jobId = '01KDOWNLOADJOBCANCELLED000';
+    $fingerprint = 'cancelled-job-fingerprint';
+    Cache::put("download:{$jobId}", [
+        'status' => 'cancelled',
+        'progress' => 0,
+        'message' => 'Download cancelled.',
+        'error' => 'cancelled',
+    ], now()->addHour());
+    Cache::put("download:fingerprint:{$fingerprint}", $jobId, now()->addHour());
+    ToolJobCancellation::request($jobId);
+    Process::fake();
+
+    (new DownloadVideoJob(
+        'https://www.youtube.com/watch?v=abcdefg',
+        $jobId,
+        '720p',
+        $fingerprint,
+    ))->handle();
+
+    Process::assertNothingRan();
+    expect(Cache::get("download:{$jobId}"))
+        ->status->toBe('cancelled')
+        ->progress->toBe(0)
+        ->message->toBe('Download cancelled.')
+        ->error->toBe('cancelled');
+    expect(Cache::has("download:fingerprint:{$fingerprint}"))->toBeFalse();
+});
+
+test('a running media process is stopped when cancellation is requested', function () {
+    $jobId = '01KDOWNLOADRUNNINGCANCEL00';
+    $fingerprint = 'running-cancellation-fingerprint';
+    Cache::put("download:{$jobId}", [
+        'status' => 'processing',
+        'progress' => 10,
+        'message' => 'Preparing your download.',
+    ], now()->addHour());
+    Cache::put("download:fingerprint:{$fingerprint}", $jobId, now()->addHour());
+    Process::fake(function () use ($jobId) {
+        Cache::put("download:{$jobId}", [
+            'status' => 'cancelled',
+            'progress' => 0,
+            'message' => 'Download cancelled.',
+            'error' => 'cancelled',
+        ], now()->addHour());
+        ToolJobCancellation::request($jobId);
+
+        return Process::describe()->iterations(3);
+    });
+
+    (new DownloadVideoJob(
+        'https://www.youtube.com/watch?v=abcdefg',
+        $jobId,
+        '720p',
+        $fingerprint,
+    ))->handle();
+
+    Process::assertRanTimes(fn (PendingProcess $process): bool => is_array($process->command), times: 1);
+    expect(Cache::get("download:{$jobId}"))
+        ->status->toBe('cancelled')
+        ->progress->toBe(0)
+        ->message->toBe('Download cancelled.')
+        ->error->toBe('cancelled');
+    expect(Cache::has("download:fingerprint:{$fingerprint}"))->toBeFalse();
 });

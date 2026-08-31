@@ -44,7 +44,10 @@ class HandleInertiaRequests extends Middleware
         $exposedRoutes = [];
         $exposedRouteNames = [
             'home',
+            'download.result',
+            'download.cancel',
             'tool.show',
+            'tool.result',
             'not-found',
             'api.download.store',
             'api.download.status',
@@ -52,6 +55,7 @@ class HandleInertiaRequests extends Middleware
             'api.tool.process',
             'tools.status',
             'tools.progress',
+            'tools.cancel',
         ];
 
         foreach ($exposedRouteNames as $routeName) {

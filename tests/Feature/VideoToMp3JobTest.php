@@ -1,10 +1,71 @@
 <?php
 
 use App\Jobs\VideoToMp3Job;
+use App\Utils\ToolJobCancellation;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+
+test('does not extract audio after cancellation is requested', function () {
+    Storage::fake('local');
+    Process::preventStrayProcesses();
+    $jobId = '01KVIDEOCANCELLED000000000';
+    $inputPath = "tool-uploads/{$jobId}.mp4";
+    $fingerprint = 'cancelled-video-fingerprint';
+    Storage::disk('local')->put($inputPath, 'video contents');
+    Cache::put("tool_vid_mp3:fingerprint:{$fingerprint}:320k", $jobId, now()->addHour());
+    ToolJobCancellation::request($jobId);
+
+    (new VideoToMp3Job($jobId, $inputPath, 'sample.mp4', $fingerprint))->handle();
+
+    Storage::disk('local')->assertMissing($inputPath);
+    expect(Cache::get("tool_vid_mp3:fingerprint:{$fingerprint}:320k"))->toBeNull();
+});
+
+test('stops a running FFmpeg process when cancellation is requested', function () {
+    Storage::fake('local');
+    Process::preventStrayProcesses();
+    $jobId = '01KVIDEORUNNINGCANCEL00000';
+    $inputPath = "tool-uploads/{$jobId}.mp4";
+    $fingerprint = 'running-video-cancellation-fingerprint';
+    Storage::disk('local')->put($inputPath, 'video contents');
+    Cache::put("tool_job_{$jobId}", [
+        'status' => 'processing',
+        'progress' => 15,
+        'message' => 'Extracting audio.',
+    ], now()->addHour());
+    Cache::put("tool_vid_mp3:fingerprint:{$fingerprint}:320k", $jobId, now()->addHour());
+    $processNumber = 0;
+    Process::fake(function () use (&$processNumber, $jobId) {
+        $processNumber++;
+
+        if ($processNumber === 1) {
+            return Process::result(output: json_encode([
+                'streams' => [['codec_type' => 'audio']],
+                'format' => ['duration' => '20.000000'],
+            ]));
+        }
+
+        Cache::put("tool_job_{$jobId}", [
+            'status' => 'cancelled',
+            'progress' => 0,
+            'message' => 'Processing was cancelled.',
+        ], now()->addHour());
+        ToolJobCancellation::request($jobId);
+
+        return Process::describe()->iterations(3);
+    });
+
+    (new VideoToMp3Job($jobId, $inputPath, 'sample.mp4', $fingerprint))->handle();
+
+    Process::assertRanTimes(fn (PendingProcess $process): bool => is_array($process->command), times: 2);
+    Storage::disk('local')->assertMissing($inputPath);
+    expect(Cache::get("tool_job_{$jobId}"))
+        ->status->toBe('cancelled')
+        ->progress->toBe(0);
+    expect(Cache::get("tool_vid_mp3:fingerprint:{$fingerprint}:320k"))->toBeNull();
+});
 
 test('converts a private video with safe FFmpeg arguments and cleans the source', function () {
     Storage::fake('local');
@@ -16,7 +77,10 @@ test('converts a private video with safe FFmpeg arguments and cleans the source'
     Storage::disk('local')->put('downloads/'.$filename, 'converted mp3 contents');
     Process::fake([
         '*' => Process::sequence()
-            ->push(Process::result(output: "2.000000\n"))
+            ->push(Process::result(output: json_encode([
+                'streams' => [['codec_type' => 'audio']],
+                'format' => ['duration' => '2.000000'],
+            ])))
             ->push(Process::result(output: "out_time_ms=1000000\nprogress=end\n")),
     ]);
 
@@ -39,7 +103,9 @@ test('converts a private video with safe FFmpeg arguments and cleans the source'
     expect(Cache::get("tool_job_{$jobId}"))
         ->status->toBe('completed')
         ->progress->toBe(100)
-        ->filename->toBe($filename);
+        ->filename->toBe($filename)
+        ->displayFilename->toBe('sample_video.mp3')
+        ->expiresAt->toBeString();
 });
 
 test('returns a stable error and removes private files after permanent conversion failure', function () {
@@ -48,18 +114,23 @@ test('returns a stable error and removes private files after permanent conversio
     $jobId = '01KVIDEOTOMP3FAILURE000000';
     $inputPath = "tool-uploads/{$jobId}.mp4";
     $filename = 'sample_'.$jobId.'.mp3';
+    $fingerprint = 'video-fingerprint';
     Storage::disk('local')->put($inputPath, 'invalid video contents');
     Storage::disk('local')->put('downloads/'.$filename, 'partial output');
+    Cache::put("tool_vid_mp3:fingerprint:{$fingerprint}:320k", $jobId, now()->addHour());
     Process::fake([
         '*' => Process::sequence()
-            ->push(Process::result(output: "2.000000\n"))
+            ->push(Process::result(output: json_encode([
+                'streams' => [['codec_type' => 'audio']],
+                'format' => ['duration' => '2.000000'],
+            ])))
             ->push(Process::result(
                 errorOutput: '/private/path sensitive decoder details',
                 exitCode: 1,
             )),
     ]);
 
-    (new VideoToMp3Job($jobId, $inputPath, 'sample.mp4'))->handle();
+    (new VideoToMp3Job($jobId, $inputPath, 'sample.mp4', $fingerprint))->handle();
 
     Storage::disk('local')->assertMissing($inputPath);
     Storage::disk('local')->assertMissing('downloads/'.$filename);
@@ -69,6 +140,36 @@ test('returns a stable error and removes private files after permanent conversio
         ->error->toBe('conversion_failed')
         ->and(json_encode($status))->not->toContain('sensitive decoder details')
         ->not->toContain('/private/path');
+    expect(Cache::get("tool_vid_mp3:fingerprint:{$fingerprint}:320k"))->toBeNull();
+});
+
+test('returns a specific error without running FFmpeg when the video has no audio stream', function () {
+    Storage::fake('local');
+    Process::preventStrayProcesses();
+    $jobId = '01KVIDEOTOMP3NOAUDIO00000';
+    $inputPath = "tool-uploads/{$jobId}.mp4";
+    Storage::disk('local')->put($inputPath, 'silent video contents');
+    Process::fake([
+        '*' => Process::result(output: json_encode([
+            'streams' => [],
+            'format' => ['duration' => '2.000000'],
+        ])),
+    ]);
+
+    (new VideoToMp3Job($jobId, $inputPath, 'silent.mp4'))->handle();
+
+    Process::assertRanTimes(function (PendingProcess $process): bool {
+        return is_array($process->command);
+    }, times: 1);
+    Process::assertRan(function (PendingProcess $process): bool {
+        return is_array($process->command) && in_array('ffprobe', $process->command, true);
+    });
+    Storage::disk('local')->assertMissing($inputPath);
+    $status = Cache::get("tool_job_{$jobId}");
+    expect($status)
+        ->status->toBe('failed')
+        ->error->toBe('no_audio_stream')
+        ->message->toBe('This video does not contain an audio track. Choose a video recorded or downloaded with audio.');
 });
 
 test('retains the source video when a transient process exception will be retried', function () {
