@@ -28,7 +28,10 @@ test('store method validates url and returns job id', function () {
     expect($data['jobId'])->toBeString();
     expect($data['cancelToken'])->toBeString()->toHaveLength(64);
 
-    Bus::assertDispatched(DownloadVideoJob::class);
+    Bus::assertDispatched(
+        DownloadVideoJob::class,
+        fn (DownloadVideoJob $job): bool => $job->quality === '720p',
+    );
 });
 
 test('returns a structured error when downloads are rate limited', function () {

@@ -48,7 +48,6 @@ export default function DownloadResultPage({ jobId }: DownloadResultPageProps) {
   );
   const [resultFileName, setResultFileName] = useState("media-download");
   const [resultFileSize, setResultFileSize] = useState<string>();
-  const [expiresAt, setExpiresAt] = useState<string>();
   const [downloadUrl, setDownloadUrl] = useState<string>();
   const [previewType, setPreviewType] = useState<PreviewType>("file");
   const [errorTitle, setErrorTitle] = useState("We couldn’t prepare that download");
@@ -104,7 +103,6 @@ export default function DownloadResultPage({ jobId }: DownloadResultPageProps) {
         setProcessingMessage(statusData.message);
         setResultFileName(filename || "media-download");
         setResultFileSize(statusData.fileSize || undefined);
-        setExpiresAt(statusData.expiresAt || undefined);
         setDownloadUrl(statusData.downloadUrl || undefined);
         setPreviewType(getPreviewType(filename));
 
@@ -184,7 +182,6 @@ export default function DownloadResultPage({ jobId }: DownloadResultPageProps) {
           progress={progress}
           resultFileName={resultFileName}
           fileSize={resultFileSize}
-          expiresAt={expiresAt}
           downloadUrl={downloadUrl}
           previewType={previewType}
           processingLabel="Preparing your download…"

@@ -14,7 +14,7 @@ beforeEach(function () {
     config(['services.yt_dlp.binary' => '/bin/true']);
 });
 
-test('download command uses argument arrays for untrusted urls', function () {
+test('download command uses argument arrays and defaults to 720p for untrusted urls', function () {
     $jobId = '01KTESTSAFEARGUMENTS00000000';
     $url = 'https://www.youtube.com/watch?v=abcdefg'.chr(36).'(id)';
     $tempPath = storage_path("app/temp/safe-output-{$jobId}.mp4");
@@ -29,14 +29,15 @@ test('download command uses argument arrays for untrusted urls', function () {
         '*' => Process::result(output: "__MEDIAFORGE_FILE__{$tempPath}\n"),
     ]);
 
-    (new DownloadVideoJob($url, $jobId, '720p'))->handle();
+    (new DownloadVideoJob($url, $jobId))->handle();
 
     Process::assertRan(function (PendingProcess $process) use ($url): bool {
         return is_array($process->command)
             && $process->command[0] === '/bin/true'
             && in_array($url, $process->command, true)
             && in_array('--ignore-config', $process->command, true)
-            && in_array('--progress-template', $process->command, true);
+            && in_array('--progress-template', $process->command, true)
+            && in_array('bv*[height<=720]+ba/b[height<=720]/b', $process->command, true);
     });
 
     expect(Cache::get("download:{$jobId}")['status'])->toBe('completed');

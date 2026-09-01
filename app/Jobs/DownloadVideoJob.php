@@ -44,7 +44,7 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
     public function __construct(
         public string $url,
         public string $jobId,
-        public string $quality = '1080p',
+        public string $quality = '720p',
         public string $fingerprint = '',
     ) {}
 
@@ -231,8 +231,8 @@ class DownloadVideoJob implements ShouldBeUnique, ShouldQueue
         $format = match ($this->quality) {
             '360p' => 'bv*[height<=360]+ba/b[height<=360]/b',
             '480p' => 'bv*[height<=480]+ba/b[height<=480]/b',
-            '720p' => 'bv*[height<=720]+ba/b[height<=720]/b',
-            default => 'bv*[height<=1080]+ba/b[height<=1080]/b',
+            '1080p' => 'bv*[height<=1080]+ba/b[height<=1080]/b',
+            default => 'bv*[height<=720]+ba/b[height<=720]/b',
         };
 
         return ['-f', $format];

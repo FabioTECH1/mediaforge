@@ -24,7 +24,7 @@ class DownloadController extends Controller
     {
         $validated = $request->validated();
         $url = $validated['url'];
-        $quality = $validated['quality'] ?? '1080p';
+        $quality = $validated['quality'] ?? '720p';
         $fingerprint = hash('sha256', $url.'|'.$quality);
 
         try {

@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AudioLines,
   CheckCircle2,
-  Clock3,
   Download,
   FileArchive,
   FileText,
@@ -13,7 +12,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  ShieldCheck,
   X,
   XCircle,
 } from "lucide-react";
@@ -24,7 +22,6 @@ interface Props {
   progress: number;
   resultFileName: string;
   fileSize?: string;
-  expiresAt?: string;
   downloadUrl?: string;
   errorMessage?: string;
   previewType?: "audio" | "image" | "pdf" | "archive" | "video" | "file";
@@ -150,12 +147,12 @@ function PreviewStage({
 
   if (downloadUrl && previewType === "video") {
     return (
-      <div className={`${sharedStageClass} p-3 sm:p-5`} style={stageStyle}>
+      <div className="flex min-h-[18rem] min-w-0 items-center justify-center overflow-hidden bg-black sm:min-h-[24rem] lg:min-h-[34rem]">
         <video
           controls
           preload="metadata"
           src={downloadUrl}
-          className="max-h-[32rem] w-full rounded-xl bg-black shadow-2xl lg:max-h-[40rem]"
+          className="max-h-[40rem] w-full bg-black object-contain"
         >
           Your browser does not support video playback.
         </video>
@@ -193,7 +190,6 @@ export function ToolProcessingState({
   progress,
   resultFileName,
   fileSize,
-  expiresAt,
   downloadUrl,
   errorMessage,
   previewType,
@@ -208,9 +204,6 @@ export function ToolProcessingState({
   onCancel,
   onReset,
 }: Props) {
-  const formattedExpiry = expiresAt
-    ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(expiresAt))
-    : undefined;
   const fileFormat = getFileFormat(resultFileName, previewType);
 
   if (phase === "processing") {
@@ -296,14 +289,16 @@ export function ToolProcessingState({
             resultFileName={resultFileName}
           />
 
-          <div className="flex min-w-0 flex-col justify-center gap-6 p-5 sm:p-8 lg:p-10">
+          <div className="flex min-w-0 flex-col justify-center gap-5 p-5 sm:p-8 lg:p-10">
             <div className="text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100 sm:h-20 sm:w-20">
-                <CheckCircle2 className="h-8 w-8 sm:h-10 sm:w-10" aria-hidden="true" />
+              <div className="flex items-center justify-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100 sm:h-10 sm:w-10">
+                  <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                </span>
+                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                  {successTitle}
+                </h1>
               </div>
-              <h1 className="mt-5 text-2xl font-bold tracking-tight sm:text-3xl">
-                {successTitle}
-              </h1>
               {previewType === "pdf" && (
                 <p
                   className="mx-auto mt-2 max-w-sm break-all text-sm leading-6 text-muted-foreground"
@@ -330,19 +325,6 @@ export function ToolProcessingState({
                 Download unavailable
               </Button>
             )}
-
-            <div className="space-y-3 text-center">
-              {formattedExpiry && (
-                <p className="flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
-                  <Clock3 className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Available until {formattedExpiry}
-                </p>
-              )}
-              <p className="flex items-start justify-center gap-2 text-xs leading-5 text-muted-foreground">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-                <span>Access to this result ends automatically when it expires.</span>
-              </p>
-            </div>
 
             <Button variant="outline" size="lg" className="h-12 w-full text-base" onClick={onReset}>
               <RotateCcw className="h-4 w-4" />

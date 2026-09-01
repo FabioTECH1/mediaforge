@@ -14,7 +14,7 @@ export interface VideoDownloadOpts {
 }
 
 export const defaultVideoDownloadOpts: VideoDownloadOpts = {
-  quality: "1080p",
+  quality: "720p",
   audioOnly: false,
 };
 

@@ -47,7 +47,6 @@ export default function ToolResultPage({ toolId, jobId }: ToolResultPageProps) {
   const [downloadUrl, setDownloadUrl] = useState<string>();
   const [resultFileName, setResultFileName] = useState<string>();
   const [resultFileSize, setResultFileSize] = useState<string>();
-  const [expiresAt, setExpiresAt] = useState<string>();
   const [previewType, setPreviewType] = useState<PreviewType | undefined>(
     toolId === "vid-mp3" ? "audio" : undefined,
   );
@@ -100,7 +99,6 @@ export default function ToolResultPage({ toolId, jobId }: ToolResultPageProps) {
         setProgress(statusData.progress);
         setResultFileName(statusData.displayFilename || statusData.filename);
         setResultFileSize(statusData.fileSize);
-        setExpiresAt(statusData.expiresAt);
         setDownloadUrl(statusData.downloadUrl || undefined);
 
         if (statusData.previewType) {
@@ -238,7 +236,6 @@ export default function ToolResultPage({ toolId, jobId }: ToolResultPageProps) {
           progress={progress}
           resultFileName={resultFileName || config.resultFileName}
           fileSize={resultFileSize}
-          expiresAt={expiresAt}
           downloadUrl={downloadUrl}
           errorMessage={errorMessage}
           errorTitle={errorTitle}
