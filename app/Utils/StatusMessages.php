@@ -7,7 +7,7 @@ class StatusMessages
     private const MESSAGES = [
         'queued' => 'Your download has been queued and will start shortly.',
         'processing' => 'Downloading video from {platform}...',
-        'downloading' => 'Downloading video ({progress}%)...',
+        'downloading' => 'Downloading video...',
         'processing_video' => 'Processing video file...',
         'moving_file' => 'Moving file to secure storage...',
         'generating_url' => 'Generating download link...',

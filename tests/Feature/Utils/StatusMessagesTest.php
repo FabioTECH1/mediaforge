@@ -8,6 +8,7 @@ test('getHumanMessage returns correct messages', function (string $status, array
     'queued status' => ['queued', [], 'Your download has been queued and will start shortly.'],
     'processing status with platform' => ['processing', ['platform' => 'YouTube'], 'Downloading video from YouTube...'],
     'processing status without platform' => ['processing', [], 'Downloading video from {platform}...'],
+    'downloading status' => ['downloading', [], 'Downloading video...'],
     'completed status' => ['completed', [], 'Download completed successfully!'],
     'failed status' => ['failed', [], 'Download failed. Please try again.'],
     'unknown status' => ['unknown', [], 'Processing...'],
