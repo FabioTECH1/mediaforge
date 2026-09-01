@@ -58,24 +58,24 @@ export function ProcessingOverlay({
           onCancel?.();
         }
       }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto border-0 bg-background/95 p-0 text-foreground outline-none backdrop:bg-transparent"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto border-0 bg-[#0B0D10]/95 p-0 text-[#F2F3F4] outline-none backdrop:bg-transparent"
     >
       <div className="flex min-h-full w-full items-center justify-center px-5 py-8 sm:px-6">
-        <div className="flex w-full max-w-xl flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary sm:h-14 sm:w-14">
+        <div className="flex w-full max-w-md flex-col items-center text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#00F5FC]/10 text-[#00F5FC] ring-1 ring-[#00F5FC]/20 sm:h-14 sm:w-14">
             <Loader2 className="h-6 w-6 animate-spin sm:h-7 sm:w-7" aria-hidden="true" />
           </div>
 
-          <h2 id="processing-title" className="mt-4 text-lg font-semibold leading-7 sm:text-xl">
+          <h2 id="processing-title" className="mt-4 font-display text-lg font-semibold leading-7 text-[#F2F3F4] sm:text-xl">
             {title}
           </h2>
-          <p id="processing-description" className="mt-1 max-w-sm text-sm leading-5 text-muted-foreground">
+          <p id="processing-description" className="mt-1 max-w-sm text-sm leading-5 text-[#8B9299]">
             {message}
           </p>
 
           <div className="mt-6 flex w-full items-center gap-3">
             <div
-              className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary"
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#1B1F24]"
               role="progressbar"
               aria-label={`${title} progress`}
               aria-valuemin={0}
@@ -83,11 +83,11 @@ export function ProcessingOverlay({
               aria-valuenow={safeProgress}
             >
               <div
-                className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+                className="h-full rounded-full bg-[#00F5FC] transition-[width] duration-300 ease-out"
                 style={{ width: `${safeProgress}%` }}
               />
             </div>
-            <span className="w-10 shrink-0 text-right text-sm font-semibold tabular-nums text-primary">
+            <span className="w-10 shrink-0 text-right text-xs font-semibold tabular-nums text-[#00F5FC]">
               {safeProgress}%
             </span>
           </div>
@@ -97,7 +97,7 @@ export function ProcessingOverlay({
               type="button"
               variant="outline"
               size="sm"
-              className="mt-5 min-h-11 w-full gap-1.5 bg-background px-4 text-muted-foreground hover:bg-secondary hover:text-foreground"
+              className="mt-6 min-h-11 w-full gap-1.5 border-[#262B31] bg-[#14171B] px-4 text-xs font-medium text-[#8B9299] hover:bg-[#1B1F24] hover:text-[#F2F3F4]"
               disabled={isCancelling}
               onClick={onCancel}
             >

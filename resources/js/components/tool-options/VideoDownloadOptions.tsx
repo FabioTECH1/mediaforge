@@ -32,21 +32,21 @@ const qualities = [
 
 export function VideoDownloadOptions({ options, onChange, disabled }: Props) {
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+    <div className="space-y-4 rounded-lg border border-[#262B31] bg-[#14171B] p-4 sm:p-5">
       {!options.audioOnly && (
         <div className="space-y-2 transition-all">
-          <Label className="text-sm font-medium">Quality</Label>
+          <Label className="text-sm font-medium text-[#F2F3F4]">Quality</Label>
           <Select
             value={options.quality}
             onValueChange={(v) => onChange({ ...options, quality: v })}
             disabled={disabled}
           >
-            <SelectTrigger className="bg-background">
+            <SelectTrigger className="bg-[#0B0D10] border-[#262B31] text-[#F2F3F4] focus:ring-[#00F5FC]">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="bg-[#14171B] border-[#262B31] text-[#F2F3F4]">
               {qualities.map((q) => (
-                <SelectItem key={q.value} value={q.value}>
+                <SelectItem key={q.value} value={q.value} className="focus:bg-[#1B1F24] focus:text-[#F2F3F4]">
                   {q.label}
                 </SelectItem>
               ))}
@@ -55,8 +55,8 @@ export function VideoDownloadOptions({ options, onChange, disabled }: Props) {
         </div>
       )}
 
-      <div className="flex items-center justify-between rounded-lg bg-secondary/60 px-4 py-3">
-        <Label htmlFor="audio-only" className="text-sm font-medium cursor-pointer">
+      <div className="flex items-center justify-between rounded-lg border border-[#262B31] bg-[#1B1F24] px-4 py-3">
+        <Label htmlFor="audio-only" className="text-sm font-medium text-[#F2F3F4] cursor-pointer">
           Audio Only (MP3)
         </Label>
         <Switch
@@ -68,7 +68,7 @@ export function VideoDownloadOptions({ options, onChange, disabled }: Props) {
       </div>
 
       {options.audioOnly && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-[#8B9299]">
           Only the audio track will be extracted as a 320kbps MP3 file.
         </p>
       )}

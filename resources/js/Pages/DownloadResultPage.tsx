@@ -159,18 +159,18 @@ export default function DownloadResultPage({ jobId }: DownloadResultPageProps) {
   }, [jobId, ziggyConfig]);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-[#0B0D10] text-[#F2F3F4]">
       <Head title="Download Result" />
       <Navbar />
-      <main className="container mx-auto max-w-[86rem] px-4 py-6 sm:px-6 sm:py-10 lg:py-14">
+      <main className="container mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
         >
           <Link
             href={route("home", {}, false, ziggyConfig)}
-            className="mb-5 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground sm:mb-7"
+            className="mb-5 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-[#8B9299] transition-colors hover:text-[#F2F3F4] sm:mb-7"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to downloader

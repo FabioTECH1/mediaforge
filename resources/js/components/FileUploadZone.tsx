@@ -138,20 +138,20 @@ export function FileUploadZone({
         role="button"
         tabIndex={0}
         aria-label={`Choose ${multiple ? "files" : "a file"}. Accepted formats: ${acceptedFormats}`}
-        className={`group relative flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:p-10 ${
+        className={`group relative flex cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border border-dashed p-6 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00F5FC] sm:p-10 ${
           isDragging
-            ? "border-primary bg-primary/5"
-            : "border-border hover:border-primary/40 hover:bg-secondary/40"
+            ? "border-[#00F5FC] bg-[#14171B]"
+            : "border-[#262B31] bg-[#14171B] hover:border-[#3A414A] hover:bg-[#181C22]"
         }`}
       >
-        <div className="rounded-lg bg-secondary p-3 text-muted-foreground transition-colors group-hover:text-primary">
-          <Upload className="h-6 w-6" />
+        <div className="rounded-md bg-[#1B1F24] p-2.5 text-[#8B9299] transition-colors group-hover:text-[#00F5FC]">
+          <Upload className="h-5 w-5 stroke-[1.75]" />
         </div>
         <div className="text-center">
-          <p className="text-sm font-medium text-foreground">
-            Drop {multiple ? "files" : "a file"} here or <span className="text-primary">browse</span>
+          <p className="text-sm font-medium text-[#F2F3F4]">
+            Drop {multiple ? "files" : "a file"} here or <span className="text-[#00F5FC]">browse</span>
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-[#8B9299]">
             {acceptedFormats} · Up to {maxSizeMB} MB per file
           </p>
         </div>
@@ -180,21 +180,21 @@ export function FileUploadZone({
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               className="overflow-hidden"
             >
-              <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-3">
-                <div className="rounded-md bg-secondary p-2 text-muted-foreground">
-                  <Icon className="h-4 w-4" />
+              <div className="flex items-center gap-3 rounded-lg border border-[#262B31] bg-[#14171B] p-3">
+                <div className="rounded-md bg-[#1B1F24] p-2 text-[#00F5FC]">
+                  <Icon className="h-4 w-4 stroke-[1.75]" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">{file.name}</p>
-                  <p className="text-xs text-muted-foreground">{file.size}</p>
+                  <p className="truncate text-sm font-medium text-[#F2F3F4]">{file.name}</p>
+                  <p className="text-xs text-[#8B9299]">{file.size}</p>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                  className="h-8 w-8 shrink-0 text-[#8B9299] hover:bg-[#1B1F24] hover:text-[#E5484D]"
                   aria-label={`Remove ${file.name}`}
                   onClick={(event) => {
                     event.stopPropagation();

@@ -56,75 +56,76 @@ export function HeroDownloader({ onSubmit, isProcessing, url, setUrl, videoOpts,
   }, [url]);
 
   return (
-    <section className="relative overflow-hidden px-4 py-14 sm:px-6 sm:py-20 md:py-28">
-      {/* Ambient glow */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <div className="h-[340px] w-[340px] rounded-full bg-primary/8 blur-[100px]" />
-      </div>
-
+    <section className="relative px-4 py-16 sm:px-6 sm:py-24 md:py-28">
       <div className="container relative z-10 mx-auto max-w-2xl text-center">
         <motion.div
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
         >
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-            Download · Convert · Extract
-          </p>
-          <h1 className="text-3xl font-extrabold leading-[1.08] sm:text-4xl md:text-5xl lg:text-6xl">
-            Media tools that
-            <br />
-            <span className="text-primary">just work.</span>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#F2F3F4] sm:text-5xl md:text-6xl">
+            Media tools that just work.
           </h1>
-          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-muted-foreground sm:text-base md:text-lg">
-            Paste any link from TikTok, YouTube, X, or Instagram.
-            We handle the rest.
+          <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-[#8B9299] sm:text-base md:text-lg">
+            Paste any link from TikTok, YouTube, X, or Instagram. We handle the rest.
           </p>
         </motion.div>
 
         <motion.div
           className="mt-8 sm:mt-10"
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.5, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
         >
           <div
             className={cn(
-              "relative rounded-xl border border-border bg-card p-2 shadow-lg shadow-black/20 transition-[border-color,box-shadow] focus-within:shadow-primary/10 focus-within:ring-1 focus-within:ring-primary/40",
-              validationMessage && "border-destructive/50 shadow-destructive/5 focus-within:border-destructive/60 focus-within:shadow-destructive/10 focus-within:ring-destructive/30",
+              "rounded-lg border border-[#262B31] bg-[#14171B] p-1.5 transition-colors focus-within:border-[#00F5FC]/60 focus-within:ring-1 focus-within:ring-[#00F5FC]/30",
+              validationMessage && "border-[#E5484D]/60 focus-within:border-[#E5484D] focus-within:ring-[#E5484D]/30",
             )}
           >
-            <div className="flex items-center gap-1.5">
-              <input
-                type="url"
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                onBlur={() => url.trim() !== "" && setShouldValidate(true)}
-                onPaste={handleInputPaste}
-                onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-                placeholder="Paste a video or media URL…"
-                className="h-12 min-w-0 flex-1 bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none md:text-base"
-                aria-invalid={Boolean(validationMessage)}
-                aria-describedby={validationMessage ? "download-url-error" : undefined}
-              />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-1.5">
+              <div className="flex flex-1 items-center gap-1.5 px-2">
+                <input
+                  type="url"
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
+                  onBlur={() => url.trim() !== "" && setShouldValidate(true)}
+                  onPaste={handleInputPaste}
+                  onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+                  placeholder="Paste a link…"
+                  className="h-11 min-w-0 flex-1 bg-transparent text-sm text-[#F2F3F4] placeholder:text-[#8B9299] focus:outline-none md:text-base"
+                  aria-invalid={Boolean(validationMessage)}
+                  aria-describedby={validationMessage ? "download-url-error" : undefined}
+                />
 
-              <Button type="button" variant="ghost" size="icon" onClick={handlePaste} className="shrink-0" aria-label="Paste from clipboard">
-                <Clipboard className="h-4 w-4" />
-              </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={handlePaste}
+                  className="h-9 w-9 shrink-0 text-[#8B9299] hover:bg-[#1B1F24] hover:text-[#F2F3F4]"
+                  aria-label="Paste from clipboard"
+                >
+                  <Clipboard className="h-4 w-4" />
+                </Button>
+              </div>
 
               <Button
                 variant="hero"
                 size="lg"
                 onClick={handleSubmit}
                 disabled={!detected || isProcessing}
-                className="shrink-0"
+                className={cn(
+                  "h-11 w-full shrink-0 justify-center rounded-md px-6 text-sm font-semibold sm:w-auto",
+                  !detected && "border border-[#262B31] bg-[#1B1F24] text-[#8B9299] hover:bg-[#1B1F24] hover:text-[#8B9299] opacity-100",
+                )}
               >
                 {isProcessing ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Download className="h-4 w-4" />
                 )}
-                <span className="hidden sm:inline">{isProcessing ? "Processing" : "Download"}</span>
+                <span>{isProcessing ? "Processing" : "Download"}</span>
               </Button>
             </div>
 
@@ -136,13 +137,13 @@ export function HeroDownloader({ onSubmit, isProcessing, url, setUrl, videoOpts,
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.2 }}
-                  className="overflow-hidden"
+                  className="overflow-hidden border-t border-[#262B31] mt-2 pt-2"
                 >
-                  <div className="flex items-center gap-2 px-3 pt-2 pb-2">
+                  <div className="flex items-center gap-2 px-2.5 py-1.5">
                     <PlatformBadge platform={detected} />
-                    <span className="text-xs text-muted-foreground">Detected</span>
+                    <span className="text-xs text-[#8B9299]">Detected</span>
                   </div>
-                  <div className="pb-2 text-left">
+                  <div className="pb-1 text-left">
                     <VideoDownloadOptions options={videoOpts} onChange={setVideoOpts} disabled={isProcessing} />
                   </div>
                 </motion.div>
@@ -153,12 +154,12 @@ export function HeroDownloader({ onSubmit, isProcessing, url, setUrl, videoOpts,
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.2 }}
-                  className="overflow-hidden"
+                  className="overflow-hidden border-t border-[#262B31] mt-2 pt-2"
                 >
                   <div
                     id="download-url-error"
                     role="alert"
-                    className="flex items-start gap-2 px-3 pt-2 pb-1 text-left text-xs font-medium text-destructive sm:text-sm"
+                    className="flex items-start gap-2 px-2.5 py-1.5 text-left text-xs font-medium text-[#E5484D] sm:text-sm"
                   >
                     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{validationMessage}</span>

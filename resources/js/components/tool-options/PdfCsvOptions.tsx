@@ -26,9 +26,9 @@ const mockPreview = [
 
 export function PdfCsvOptions({ options, onChange, fileCount }: Props) {
   return (
-    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
-      <div className="flex items-center justify-between rounded-lg bg-secondary/60 px-4 py-3">
-        <Label htmlFor="auto-detect" className="text-sm font-medium cursor-pointer">
+    <div className="space-y-5 rounded-lg border border-[#262B31] bg-[#14171B] p-4 sm:p-5">
+      <div className="flex items-center justify-between rounded-lg border border-[#262B31] bg-[#1B1F24] px-4 py-3">
+        <Label htmlFor="auto-detect" className="text-sm font-medium text-[#F2F3F4] cursor-pointer">
           Detect Tables Automatically
         </Label>
         <Switch
@@ -40,13 +40,13 @@ export function PdfCsvOptions({ options, onChange, fileCount }: Props) {
 
       {fileCount > 0 && (
         <div className="space-y-2">
-          <Label className="text-sm font-medium text-muted-foreground">Preview (first 5 rows)</Label>
-          <div className="overflow-x-auto rounded-lg border border-border">
+          <Label className="text-sm font-medium text-[#8B9299]">Preview (first 5 rows)</Label>
+          <div className="overflow-x-auto rounded-lg border border-[#262B31] bg-[#0B0D10]">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-border bg-secondary/60">
+                <tr className="border-b border-[#262B31] bg-[#14171B]">
                   {mockPreview[0].map((h, i) => (
-                    <th key={i} className="px-3 py-2 text-left font-semibold text-foreground">
+                    <th key={i} className="px-3 py-2 text-left font-medium text-[#F2F3F4]">
                       {h}
                     </th>
                   ))}
@@ -54,9 +54,9 @@ export function PdfCsvOptions({ options, onChange, fileCount }: Props) {
               </thead>
               <tbody>
                 {mockPreview.slice(1).map((row, ri) => (
-                  <tr key={ri} className="border-b border-border/50 last:border-0">
+                  <tr key={ri} className="border-b border-[#262B31]/50 last:border-0">
                     {row.map((cell, ci) => (
-                      <td key={ci} className="px-3 py-2 tabular-nums text-muted-foreground">
+                      <td key={ci} className="px-3 py-2 tabular-nums text-[#8B9299]">
                         {cell}
                       </td>
                     ))}

@@ -38,19 +38,19 @@ const iconSizes = [16, 24, 32, 48, 64];
 
 export function ConverterOptions({ options, onChange }: Props) {
   return (
-    <div className="space-y-5 rounded-xl border border-border bg-card p-4 sm:p-5">
+    <div className="space-y-5 rounded-lg border border-[#262B31] bg-[#14171B] p-4 sm:p-5">
       <div className="space-y-2">
-        <Label className="text-sm font-medium">Output Format</Label>
+        <Label className="text-sm font-medium text-[#F2F3F4]">Output Format</Label>
         <Select
           value={options.format}
           onValueChange={(format) => onChange({ ...options, format })}
         >
-          <SelectTrigger className="bg-background">
+          <SelectTrigger className="bg-[#0B0D10] border-[#262B31] text-[#F2F3F4] focus:ring-[#00F5FC]">
             <SelectValue placeholder="Select format…" />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="bg-[#14171B] border-[#262B31] text-[#F2F3F4]">
             {formats.map((f) => (
-              <SelectItem key={f.value} value={f.value}>
+              <SelectItem key={f.value} value={f.value} className="focus:bg-[#1B1F24] focus:text-[#F2F3F4]">
                 {f.label}
               </SelectItem>
             ))}
@@ -59,10 +59,10 @@ export function ConverterOptions({ options, onChange }: Props) {
       </div>
 
       {options.format === "ico" && (
-        <div className="space-y-3 rounded-lg border border-border bg-background/60 p-4">
+        <div className="space-y-3 rounded-lg border border-[#262B31] bg-[#0B0D10] p-4">
           <div>
-            <Label className="text-sm font-medium">Icon Sizes</Label>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <Label className="text-sm font-medium text-[#F2F3F4]">Icon Sizes</Label>
+            <p className="mt-1 text-xs text-[#8B9299]">
               Select the resolutions to include in the multi-size ICO file.
             </p>
           </div>
@@ -83,10 +83,10 @@ export function ConverterOptions({ options, onChange }: Props) {
                       : [...options.icoSizes, size].sort((a, b) => a - b);
                     onChange({ ...options, icoSizes });
                   }}
-                  className={`rounded-lg border px-2 py-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                  className={`rounded border px-2 py-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#00F5FC] ${
                     isSelected
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                      ? "border-[#00F5FC] bg-[#00F5FC]/10 text-[#00F5FC]"
+                      : "border-[#262B31] bg-[#14171B] text-[#8B9299] hover:border-[#3A414A] hover:text-[#F2F3F4]"
                   }`}
                 >
                   {size} × {size}
@@ -94,14 +94,14 @@ export function ConverterOptions({ options, onChange }: Props) {
               );
             })}
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-[#8B9299]">
             The largest available icon is 64 × 64 pixels.
           </p>
         </div>
       )}
 
-      <div className="flex items-center justify-between rounded-lg bg-secondary/60 px-4 py-3">
-        <Label htmlFor="transparency" className="text-sm font-medium cursor-pointer">
+      <div className="flex items-center justify-between rounded-lg border border-[#262B31] bg-[#1B1F24] px-4 py-3">
+        <Label htmlFor="transparency" className="text-sm font-medium text-[#F2F3F4] cursor-pointer">
           Maintain Transparency
         </Label>
         <Switch
@@ -112,7 +112,7 @@ export function ConverterOptions({ options, onChange }: Props) {
       </div>
 
       {options.format === "jpg" && options.maintainTransparency && (
-        <p className="flex items-start gap-2 text-xs leading-5 text-destructive/80">
+        <p className="flex items-start gap-2 text-xs leading-5 text-[#E5484D]">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           JPG does not support transparency. A white background will be used.
         </p>

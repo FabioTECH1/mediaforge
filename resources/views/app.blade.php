@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="application-name" content="MediaForge">
         <meta name="description" content="Download, convert, compress, and extract media with fast, focused tools.">
-        <meta name="theme-color" content="#155dfc">
+        <meta name="theme-color" content="#0B0D10">
 
         <title inertia>{{ config('app.name', 'MediaForge') }}</title>
 
@@ -17,16 +17,14 @@
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600,700" rel="stylesheet" />
-        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700" rel="stylesheet" />
-        <link href="https://fonts.bunny.net/css?family=jetbrains-mono:400,500,600,700" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=space-grotesk:500,600,700|inter:400,500,600,700|jetbrains-mono:400,500,600" rel="stylesheet" />
 
         <!-- Scripts -->
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx'])
         @inertiaHead
     </head>
-    <body class="font-sans antialiased">
+    <body class="font-sans antialiased bg-[#0B0D10] text-[#F2F3F4] selection:bg-[#00F5FC]/20 selection:text-[#00F5FC]">
         @inertia
     </body>
 </html>

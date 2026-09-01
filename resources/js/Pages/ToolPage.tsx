@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { toolConfigs } from "@/lib/tool-config";
+import { cn } from "@/lib/utils";
 
 const iconMap: Record<string, React.ElementType> = {
   FileStack,
@@ -177,11 +178,11 @@ export default function ToolPage({ toolId }: ToolPageProps) {
 
   if (!config) {
     return (
-      <div className="min-h-screen">
+      <div className="min-h-screen bg-[#0B0D10] text-[#F2F3F4]">
         <Head title="Tool Not Found" />
         <Navbar />
         <div className="container mx-auto max-w-xl px-4 py-20 text-center">
-          <p className="text-muted-foreground">Tool not found.</p>
+          <p className="text-[#8B9299]">Tool not found.</p>
           <Button asChild variant="outline" className="mt-4">
             <Link href={route("home", {}, false, ziggyConfig)}>
               <ArrowLeft className="h-4 w-4" /> Back to Home
@@ -198,38 +199,38 @@ export default function ToolPage({ toolId }: ToolPageProps) {
   const isImageTool = toolId === "img-convert" || toolId === "img-compress";
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-[#0B0D10] text-[#F2F3F4]">
       <Head title={config.title} />
       <Navbar />
       <main className="container mx-auto max-w-xl px-4 py-6 sm:px-6 sm:py-10">
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
         >
           <Link
             href={route("home", {}, false, ziggyConfig)}
-            className="mb-6 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground sm:mb-8"
+            className="mb-6 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-[#8B9299] transition-colors hover:text-[#F2F3F4] sm:mb-8"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Home
           </Link>
 
-          <div className="mb-6 flex items-start gap-3 sm:mb-8 sm:items-center sm:gap-4">
-            <div className={`rounded-xl bg-secondary p-3 ${categoryColors[config.category]}`}>
-              <Icon className="h-6 w-6" />
+          <div className="mb-6 flex items-start gap-3.5 sm:mb-8 sm:items-center sm:gap-4">
+            <div className="rounded-lg border border-[#262B31] bg-[#14171B] p-3 text-[#00F5FC]">
+              <Icon className="h-6 w-6 stroke-[1.75]" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xl font-bold sm:text-2xl">{config.title}</h1>
-              <p className="mt-1 text-sm leading-5 text-muted-foreground">{config.description}</p>
+              <h1 className="font-display text-xl font-semibold text-[#F2F3F4] sm:text-2xl">{config.title}</h1>
+              <p className="mt-1 text-sm leading-relaxed text-[#8B9299]">{config.description}</p>
             </div>
           </div>
         </motion.div>
 
         <motion.div
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.4, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-5"
         >
           <FileUploadZone
@@ -272,7 +273,10 @@ export default function ToolPage({ toolId }: ToolPageProps) {
           <Button
             variant="hero"
             size="lg"
-            className="w-full"
+            className={cn(
+              "h-11 w-full font-semibold",
+              !isReady && "border border-[#262B31] bg-[#1B1F24] text-[#8B9299] hover:bg-[#1B1F24] hover:text-[#8B9299] opacity-100",
+            )}
             disabled={!isReady || isSubmitting}
             onClick={handleStart}
           >

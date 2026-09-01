@@ -93,7 +93,7 @@ export default function Index() {
   return (
     <>
       <Head title="Download · Convert · Extract" />
-      <div className="min-h-screen">
+      <div className="min-h-screen bg-[#0B0D10] text-[#F2F3F4]">
         <Navbar />
         <HeroDownloader
           onSubmit={handleSubmit}
@@ -112,7 +112,7 @@ export default function Index() {
 
         <UtilityGrid />
 
-        <footer className="border-t border-border px-4 py-8 text-center text-xs text-muted-foreground">
+        <footer className="border-t border-[#262B31] px-4 py-8 text-center text-xs text-[#8B9299]">
           © {new Date().getFullYear()} MediaForge. Built for speed.
         </footer>
       </div>
